@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Papa from "papaparse";
 import { checkPhone } from "@/lib/phone";
+import { PRONOUNS } from "@/lib/options";
 
 const EVENT_FORMATS = [
   "In-person Roundtable",
@@ -19,6 +20,9 @@ const HEADER_ALIASES = {
   firstName: ["firstname", "first", "name", "prospectname"],
   phone: ["firstphone", "phone", "phonenumber", "mobilephonenumber", "mobilephone", "mobile"],
   email: ["email", "emailaddress", "prospectemail"],
+  // optional, carried through to the export
+  recordId: ["recordid", "id", "hubspotid", "contactid"],
+  emailVerification: ["emailverification", "verificationscore", "emailscore"],
 };
 
 type ParsedLead = {
@@ -26,6 +30,8 @@ type ParsedLead = {
   firstName: string;
   phone: string;
   email: string;
+  recordId: string;
+  emailVerification: string;
   e164?: string;
   error?: string;
   warning?: string;
@@ -73,6 +79,7 @@ export default function NewCampaignForm({
     eventFormat: "",
     gdName: defaultGdName,
     gdEmail: defaultGdEmail,
+    gdPronouns: "",
     targetAudience: "",
     eventContext: "",
   });
@@ -82,7 +89,7 @@ export default function NewCampaignForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setF({ ...f, [k]: e.target.value });
 
   const stats = useMemo(() => {
@@ -104,6 +111,8 @@ export default function NewCampaignForm({
         const hName = find(HEADER_ALIASES.firstName);
         const hPhone = find(HEADER_ALIASES.phone);
         const hEmail = find(HEADER_ALIASES.email);
+        const hRecord = find(HEADER_ALIASES.recordId);
+        const hVerify = find(HEADER_ALIASES.emailVerification);
         const missing = [!hName && "First Name", !hPhone && "First Phone", !hEmail && "Email"].filter(Boolean);
         if (missing.length) {
           setCsvError(`Missing column(s): ${missing.join(", ")}. Found: ${headers.join(", ") || "none"}`);
@@ -116,6 +125,8 @@ export default function NewCampaignForm({
             firstName: String(r[hName!] ?? "").trim(),
             phone: String(r[hPhone!] ?? "").trim(),
             email: String(r[hEmail!] ?? "").trim(),
+            recordId: hRecord ? String(r[hRecord] ?? "").trim() : "",
+            emailVerification: hVerify ? String(r[hVerify] ?? "").trim() : "",
           };
           const p = checkPhone(lead.phone);
           if (!p.ok) return { ...lead, error: p.error };
@@ -131,7 +142,8 @@ export default function NewCampaignForm({
   }
 
   function downloadSample() {
-    const csv = "First Name,First Phone,Email\nJane,+14155550123,jane@example.com\nMarco,+393331234567,marco@example.com\n";
+    const csv =
+      "Record ID,First Name,First Phone,Email,Email Verification\n201968247364,Jane,+14155550123,jane@example.com,96\n136262018308,Marco,+393331234567,marco@example.com,100\n";
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
@@ -154,7 +166,13 @@ export default function NewCampaignForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...f,
-          leads: leads.filter((l) => !l.error).map((l) => ({ firstName: l.firstName, phone: l.e164, email: l.email })),
+          leads: leads.filter((l) => !l.error).map((l) => ({
+            firstName: l.firstName,
+            phone: l.e164,
+            email: l.email,
+            recordId: l.recordId,
+            emailVerification: l.emailVerification,
+          })),
         }),
       });
       const data = await res.json();
@@ -215,6 +233,18 @@ export default function NewCampaignForm({
           <Field label="GD Email" hint="SMS replies and results notifications go here">
             <input type="email" className={input} value={f.gdEmail} onChange={set("gdEmail")} required />
           </Field>
+          <Field label="GD Pronouns" hint="How Alex refers to the GD on the call">
+            <select className={input} value={f.gdPronouns} onChange={set("gdPronouns")} required>
+              <option value="" disabled>
+                Select…
+              </option>
+              {PRONOUNS.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </Field>
           <div className="sm:col-span-2">
             <Field label="Event Context" hint="The topic in a sentence or two — Alex uses it to explain the event">
               <textarea className={input + " min-h-24"} value={f.eventContext} onChange={set("eventContext")} required />
@@ -231,8 +261,8 @@ export default function NewCampaignForm({
           Upload CSV
         </h3>
         <p className="text-sm text-gray-500 mb-4">
-          Columns: <b>First Name</b>, <b>First Phone</b>, <b>Email</b>. Phone numbers must include the country code
-          (e.g. +44…, +1…).{" "}
+          Columns: <b>First Name</b>, <b>First Phone</b>, <b>Email</b> (optional: <b>Record ID</b>,{" "}
+          <b>Email Verification</b>). Phone numbers must include the country code (e.g. +44…, +1…).{" "}
           <button type="button" onClick={downloadSample} className="text-[#b08d4f] underline">
             Download a sample
           </button>

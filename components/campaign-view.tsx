@@ -109,7 +109,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
             <b>{c.event_name}</b> · {c.event_format} · {c.event_venue}, {c.event_city} · {spokenDate(c.event_date)}
           </p>
           <p className="text-xs text-gray-500 mt-0.5">
-            GD {c.gd_name} ({c.gd_email}) · audience: {c.target_audience} · created by {c.created_by}
+            GD {c.gd_name} ({c.gd_pronouns}, {c.gd_email}) · audience: {c.target_audience} · created by {c.created_by}
           </p>
           {c.status_note && <p className="text-sm text-gray-700 mt-2">{c.status_note}</p>}
         </div>

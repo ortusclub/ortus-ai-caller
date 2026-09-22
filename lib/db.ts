@@ -16,6 +16,7 @@ export type Campaign = {
   event_format: string;
   gd_name: string;
   gd_email: string;
+  gd_pronouns: string;
   target_audience: string;
   event_context: string;
   created_by: string;
@@ -41,6 +42,8 @@ export type Lead = {
   first_name: string;
   phone: string;
   email: string;
+  record_id: string;
+  email_verification: string;
   status: string;
   status_detail: string;
   call_id: string | null;

@@ -92,3 +92,8 @@ create table if not exists kv (
   value      text not null,
   updated_at timestamptz not null default now()
 );
+
+-- 2026-09-22: GD pronouns (host_pronouns) + optional CSV columns carried to the sheet-style export
+alter table campaigns add column if not exists gd_pronouns text not null default 'They/Them';
+alter table leads add column if not exists record_id text not null default '';
+alter table leads add column if not exists email_verification text not null default '';

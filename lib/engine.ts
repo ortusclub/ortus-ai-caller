@@ -65,7 +65,7 @@ function variablesFor(c: Campaign, lead: Lead): Record<string, string> {
     caller_name: "Alex",
     host_name: c.gd_name,
     host_first_name: gdFirst,
-    host_pronouns: "they/them",
+    host_pronouns: c.gd_pronouns || "They/Them",
     leave_voicemail: lead.voicemail_left_count >= 1 ? "no" : "yes",
     voicemail_action: lead.voicemail_left_count >= 1 ? "hang_up_immediately" : "leave_message",
     voicemail_left_count: String(lead.voicemail_left_count),
