@@ -4,16 +4,25 @@
 export const DAILY_SMS_LIMIT = 480; // Twilio's real cap is 500; same safety margin as the sheet
 export const SMS_GAP_DAYS = 2; // don't text the same number if we texted it today or yesterday
 
+// Auth: either an API key (TWILIO_API_KEY_SID "SK…" + TWILIO_API_KEY_SECRET, preferred) or the
+// account's auth token (TWILIO_AUTH_TOKEN). The account SID ("AC…") is always needed for the URL.
+function authPair(): [string, string] | null {
+  const e = process.env;
+  if (e.TWILIO_API_KEY_SID && e.TWILIO_API_KEY_SECRET) return [e.TWILIO_API_KEY_SID, e.TWILIO_API_KEY_SECRET];
+  if (e.TWILIO_ACCOUNT_SID && e.TWILIO_AUTH_TOKEN) return [e.TWILIO_ACCOUNT_SID, e.TWILIO_AUTH_TOKEN];
+  return null;
+}
+
 function creds() {
   const sid = process.env.TWILIO_ACCOUNT_SID;
-  const token = process.env.TWILIO_AUTH_TOKEN;
   const from = process.env.TWILIO_FROM_NUMBER;
-  if (!sid || !token || !from) throw new Error("Twilio is not configured");
-  return { sid, token, from, auth: "Basic " + Buffer.from(`${sid}:${token}`).toString("base64") };
+  const pair = authPair();
+  if (!sid || !from || !pair) throw new Error("Twilio is not configured");
+  return { sid, from, auth: "Basic " + Buffer.from(`${pair[0]}:${pair[1]}`).toString("base64") };
 }
 
 export function twilioConfigured(): boolean {
-  return Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER);
+  return Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_FROM_NUMBER && authPair());
 }
 
 type TwilioMessage = { sid: string; from: string; to: string; body: string; date_sent: string | null; date_created: string; direction: string };

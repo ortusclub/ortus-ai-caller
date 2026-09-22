@@ -34,7 +34,7 @@ to follow up on the invitation. Voicemail / No Answer leads get an automatic SMS
 | `APP_URL` | Public base URL, used to build the Vapi webhook URL |
 | `VAPI_API_KEY`, `VAPI_PHONE_NUMBER_ID` | Private Vapi key; phone number `+1 617 600 0320` |
 | `VAPI_WEBHOOK_SECRET` | Shared secret on the webhook URL/header |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Follow-up SMS |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_FROM_NUMBER` + either `TWILIO_API_KEY_SID`/`TWILIO_API_KEY_SECRET` (preferred) or `TWILIO_AUTH_TOKEN` | Follow-up SMS |
 | `CRON_SECRET` | Vercel Cron auth |
 | `DAILY_BUDGET_USD` | Optional, default 100 |
 
