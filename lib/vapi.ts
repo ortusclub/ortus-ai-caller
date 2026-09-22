@@ -1,0 +1,87 @@
+const VAPI = "https://api.vapi.ai";
+
+function key(): string {
+  const k = process.env.VAPI_API_KEY;
+  if (!k) throw new Error("VAPI_API_KEY is not configured");
+  return k;
+}
+
+async function vapiFetch(path: string, init: RequestInit = {}) {
+  const res = await fetch(VAPI + path, {
+    ...init,
+    headers: { Authorization: `Bearer ${key()}`, "Content-Type": "application/json", ...(init.headers ?? {}) },
+    cache: "no-store",
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Vapi ${res.status}: ${text.slice(0, 300)}`);
+  return text ? JSON.parse(text) : null;
+}
+
+export type VapiAssistant = { id: string; name: string };
+
+export async function listAssistants(): Promise<VapiAssistant[]> {
+  const data = await vapiFetch("/assistant?limit=100");
+  const arr: { id: string; name?: string }[] = Array.isArray(data) ? data : data?.data ?? [];
+  return arr.map((a) => ({ id: a.id, name: a.name || a.id })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function webhookUrl(): string {
+  const base = (process.env.APP_URL || "").replace(/\/$/, "");
+  if (!base) throw new Error("APP_URL is not configured");
+  return `${base}/api/vapi/webhook?token=${encodeURIComponent(process.env.VAPI_WEBHOOK_SECRET || "")}`;
+}
+
+export async function createCall(params: {
+  assistantId: string;
+  phone: string;
+  name: string;
+  variableValues: Record<string, string>;
+  metadata: Record<string, string | number>;
+}): Promise<{ id: string }> {
+  const phoneNumberId = process.env.VAPI_PHONE_NUMBER_ID;
+  if (!phoneNumberId) throw new Error("VAPI_PHONE_NUMBER_ID is not configured");
+  return vapiFetch("/call", {
+    method: "POST",
+    body: JSON.stringify({
+      assistantId: params.assistantId,
+      phoneNumberId,
+      customer: { number: params.phone, name: params.name || undefined },
+      metadata: params.metadata,
+      assistantOverrides: {
+        variableValues: params.variableValues,
+        // Send this call's end-of-call report to THIS app, not to the assistant's default
+        // server URL (the Apps Script sheet engine).
+        server: {
+          url: webhookUrl(),
+          headers: { "x-webhook-secret": process.env.VAPI_WEBHOOK_SECRET || "" },
+        },
+        serverMessages: ["end-of-call-report"],
+      },
+    }),
+  });
+}
+
+export async function getCall(id: string) {
+  return vapiFetch(`/call/${encodeURIComponent(id)}`);
+}
+
+/** Total Vapi spend since `since` across the whole account (this app + the sheet engine). */
+export async function spendSince(since: Date): Promise<number> {
+  const data = await vapiFetch(`/call?limit=1000&createdAtGe=${encodeURIComponent(since.toISOString())}`);
+  const arr: { cost?: number }[] = Array.isArray(data) ? data : data?.data ?? data?.results ?? [];
+  return arr.reduce((sum, c) => sum + (Number(c.cost) || 0), 0);
+}
+
+/** Resolves Vapi's authenticated recording endpoint to a short-lived signed URL. */
+export async function recordingRedirect(callId: string, type = "mono"): Promise<string | null> {
+  const suffix =
+    { mono: "mono-recording", stereo: "stereo-recording", customer: "customer-recording", assistant: "assistant-recording" }[
+      type
+    ] ?? "mono-recording";
+  const res = await fetch(`${VAPI}/call/${encodeURIComponent(callId)}/${suffix}`, {
+    headers: { Authorization: `Bearer ${key()}` },
+    redirect: "manual",
+    cache: "no-store",
+  });
+  return res.headers.get("location");
+}

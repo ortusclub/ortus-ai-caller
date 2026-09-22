@@ -1,0 +1,339 @@
+import { sql, getCampaign, kvGet, kvSet, type Campaign, type Lead } from "./db";
+import { createCall, getCall, spendSince } from "./vapi";
+import { isWithinCallingWindow, spokenDate, startOfDayIn } from "./time";
+import {
+  determineStatus,
+  extractEmailFromTranscript,
+  extractStructured,
+  FOLLOWUP_SMS_STATUSES,
+  leadQuality,
+  renderTemplate,
+} from "./status";
+import { DAILY_SMS_LIMIT, SMS_GAP_DAYS, sendSms, sentTodayCount, textedRecently, twilioConfigured } from "./twilio";
+
+export const DAILY_BUDGET_USD = Number(process.env.DAILY_BUDGET_USD || 100);
+export const MAX_CALLS_PER_RUN = 250;
+export const STALE_CALL_MINUTES = 10;
+const BUDGET_TZ = "Europe/Rome"; // the sheet engine resets its budget at Rome midnight too
+
+export const DEFAULT_SMS_TEMPLATE =
+  "Hi {{prospect_name}} — it's {{caller_name}}. I just tried calling you regarding {{event_name}} in {{event_city}}. " +
+  "I was hoping to follow up on the personal invitation we sent you. Please see here for more information on the topic, " +
+  "agenda, and other attendees: https://shorturl.at/LKmLT. You can also RSVP via that link. Thanks!";
+
+// ---------------------------------------------------------------------------
+// Budget (shared Vapi account → counts the sheet engine's spend as well)
+// ---------------------------------------------------------------------------
+
+export async function dailySpend(): Promise<number> {
+  const cached = await kvGet("vapi_spend_today");
+  if (cached && Date.now() - new Date(cached.updated_at).getTime() < 60_000) {
+    const [day, amount] = cached.value.split("|");
+    if (day === startOfDayIn(BUDGET_TZ).toISOString()) return Number(amount);
+  }
+  const since = startOfDayIn(BUDGET_TZ);
+  let amount: number;
+  try {
+    amount = await spendSince(since);
+  } catch {
+    // Fall back to this app's own spend if Vapi's list endpoint fails.
+    const rows = await sql`select coalesce(sum(cost),0)::float as s from leads where ended_at >= ${since.toISOString()}`;
+    amount = Number(rows[0].s);
+  }
+  await kvSet("vapi_spend_today", `${since.toISOString()}|${amount}`);
+  return amount;
+}
+
+// ---------------------------------------------------------------------------
+// Variables sent to the assistant
+// ---------------------------------------------------------------------------
+
+function variablesFor(c: Campaign, lead: Lead): Record<string, string> {
+  const gdFirst = c.gd_name.trim().split(/\s+/)[0] ?? "";
+  return {
+    prospect_name: lead.first_name,
+    prospect_email: lead.email,
+    event_name: c.event_name,
+    event_date: spokenDate(c.event_date),
+    event_city: c.event_city,
+    event_area: c.event_city,
+    event_venue: c.event_venue,
+    event_time: "",
+    event_format: c.event_format,
+    event_context: c.event_context,
+    target_audience: c.target_audience,
+    caller_name: "Alex",
+    host_name: c.gd_name,
+    host_first_name: gdFirst,
+    host_pronouns: "they/them",
+    leave_voicemail: lead.voicemail_left_count >= 1 ? "no" : "yes",
+    voicemail_action: lead.voicemail_left_count >= 1 ? "hang_up_immediately" : "leave_message",
+    voicemail_left_count: String(lead.voicemail_left_count),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Dispatcher: fills free concurrency slots with Queued leads
+// ---------------------------------------------------------------------------
+
+async function setNote(id: string, note: string) {
+  await sql`update campaigns set status_note = ${note} where id = ${id} and status_note is distinct from ${note}`;
+}
+
+async function finishIfDone(id: string) {
+  const rows = await sql`
+    select count(*) filter (where status = 'Queued')::int as queued,
+           count(*) filter (where status = 'Calling...')::int as calling
+    from leads where campaign_id = ${id}`;
+  const { queued, calling } = rows[0] as { queued: number; calling: number };
+  if (queued === 0 && calling === 0) {
+    await sql`update campaigns set status = 'completed', status_note = 'All calls finished'
+              where id = ${id} and status = 'running'`;
+  }
+  return { queued, calling };
+}
+
+export async function dispatch(campaignId: string): Promise<void> {
+  // Short lease so concurrent webhooks / cron ticks don't over-fill the slots.
+  const lease = await sql`
+    update campaigns set dispatch_lock = now() + interval '45 seconds'
+    where id = ${campaignId} and status = 'running'
+      and (dispatch_lock is null or dispatch_lock < now())
+    returning id`;
+  if (!lease.length) return;
+
+  try {
+    const c = await getCampaign(campaignId);
+    if (!c || c.status !== "running" || !c.assistant_id || !c.timezone) return;
+
+    if (!isWithinCallingWindow(c.timezone)) {
+      await setNote(c.id, `Paused: outside calling hours (${c.timezone.split("/").pop()?.replace(/_/g, " ")})`);
+      return;
+    }
+    if (c.calls_this_run >= MAX_CALLS_PER_RUN) {
+      await setNote(c.id, `Stopped: ${MAX_CALLS_PER_RUN}-call limit per run reached`);
+      await sql`update campaigns set status = 'paused' where id = ${c.id}`;
+      return;
+    }
+    const spend = await dailySpend();
+    if (spend >= DAILY_BUDGET_USD) {
+      await setNote(c.id, `Paused: daily Vapi budget reached ($${spend.toFixed(2)} / $${DAILY_BUDGET_USD})`);
+      return;
+    }
+
+    const { queued, calling } = await finishIfDone(c.id);
+    if (queued === 0) return;
+    const slots = Math.min(c.concurrency - calling, MAX_CALLS_PER_RUN - c.calls_this_run);
+    if (slots <= 0) {
+      await setNote(c.id, `Calling (${calling} active, ${queued} queued)`);
+      return;
+    }
+
+    const claimed = (await sql`
+      update leads set status = 'Calling...', status_detail = '', started_at = now(), updated_at = now(),
+                       call_attempt = call_attempt + 1
+      where id in (
+        select id from leads where campaign_id = ${c.id} and status = 'Queued'
+        order by position limit ${slots} for update skip locked)
+      returning *`) as Lead[];
+
+    let placed = 0;
+    let halted = false;
+    for (const lead of claimed) {
+      try {
+        const call = await createCall({
+          assistantId: c.assistant_id,
+          phone: lead.phone,
+          name: lead.first_name,
+          variableValues: variablesFor(c, lead),
+          metadata: { leadId: lead.id, campaignId: c.id, source: "ortus-ai-caller" },
+        });
+        await sql`update leads set call_id = ${call.id}, updated_at = now() where id = ${lead.id}`;
+        placed++;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/not configured|Vapi 40[13]|Vapi 402|Vapi 429|Vapi 5\d\d/.test(msg)) {
+          // Account/config problem, not this lead's fault: put the claimed leads back and pause.
+          await sql`update leads set status = 'Queued', started_at = null, call_attempt = call_attempt - 1, updated_at = now()
+                    where id = any(${claimed.slice(claimed.indexOf(lead)).map((l) => l.id)}::uuid[]) and call_id is null`;
+          await sql`update campaigns set status = 'paused', status_note = ${"Paused — " + msg.slice(0, 300)} where id = ${c.id}`;
+          halted = true;
+          break;
+        }
+        await sql`update leads set status = 'Error', status_detail = ${msg.slice(0, 500)}, updated_at = now()
+                  where id = ${lead.id}`;
+      }
+    }
+    await sql`update campaigns set calls_this_run = calls_this_run + ${placed} where id = ${c.id}`;
+    if (halted) return;
+    await setNote(c.id, `Calling (${calling + placed} active, ${queued - claimed.length} queued)`);
+    await finishIfDone(c.id);
+  } finally {
+    await sql`update campaigns set dispatch_lock = null where id = ${campaignId}`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// End-of-call processing (webhook + stale-call reconciliation)
+// ---------------------------------------------------------------------------
+
+type Json = Record<string, unknown>;
+
+export async function processEndOfCall(message: Json): Promise<{ campaignId: string | null }> {
+  const call = (message.call ?? {}) as Json;
+  const meta = (call.metadata ?? message.metadata ?? {}) as Json;
+  const callId = String(call.id ?? message.callId ?? "");
+  const leadId = typeof meta.leadId === "string" ? meta.leadId : null;
+
+  const rows = (leadId
+    ? await sql`select * from leads where id = ${leadId}`
+    : await sql`select * from leads where call_id = ${callId}`) as Lead[];
+  const lead = rows[0];
+  if (!lead) return { campaignId: null };
+  // Idempotent: only the first report for the lead's current call counts.
+  if (lead.status !== "Calling..." || (lead.call_id && callId && lead.call_id !== callId)) {
+    return { campaignId: lead.campaign_id };
+  }
+
+  const artifact = (message.artifact ?? call.artifact ?? {}) as Json;
+  const analysis = (message.analysis ?? call.analysis ?? {}) as Json;
+  const transcript = String(artifact.transcript ?? message.transcript ?? "");
+  let summary = String(analysis.summary ?? message.summary ?? "");
+  const endedReason = String(message.endedReason ?? call.endedReason ?? "");
+  const startedAt = message.startedAt ?? call.startedAt;
+  const endedAt = message.endedAt ?? call.endedAt;
+  let durationSec: number | null =
+    typeof message.durationSeconds === "number" ? (message.durationSeconds as number) : null;
+  if (durationSec === null && startedAt && endedAt) {
+    durationSec = Math.round((new Date(String(endedAt)).getTime() - new Date(String(startedAt)).getTime()) / 1000);
+  }
+  const cost = Number(message.cost ?? call.cost ?? 0) || 0;
+
+  const structured = extractStructured(analysis);
+  const status = determineStatus({ structured, endedReason, transcript, summary, durationSec });
+  if (structured.callbackRequested && structured.callbackWhen && !/callback requested/i.test(summary)) {
+    summary = `Callback requested: ${structured.callbackWhen} | ${summary}`;
+  }
+  const corrected = structured.correctedEmail || extractEmailFromTranscript(transcript);
+  const quality = leadQuality(status, structured, summary + " " + transcript);
+
+  const updated = (await sql`
+    update leads set
+      status = ${status},
+      ended_at = now(),
+      ended_reason = ${endedReason},
+      summary = ${summary},
+      transcript = ${transcript},
+      recording_url = ${String(artifact.recordingUrl ?? "")},
+      cost = ${cost},
+      lead_quality = ${quality},
+      corrected_email = ${corrected && corrected !== lead.email.toLowerCase() ? corrected : ""},
+      callback_when = ${structured.callbackWhen},
+      voicemail_left_count = voicemail_left_count + ${status === "Voicemail" ? 1 : 0},
+      updated_at = now()
+    where id = ${lead.id} and status = 'Calling...'
+    returning *`) as Lead[];
+
+  if (updated[0] && FOLLOWUP_SMS_STATUSES.includes(status)) {
+    await sendFollowupSms(updated[0]);
+  }
+  return { campaignId: lead.campaign_id };
+}
+
+// ---------------------------------------------------------------------------
+// Follow-up SMS
+// ---------------------------------------------------------------------------
+
+async function sendFollowupSms(lead: Lead) {
+  const c = await getCampaign(lead.campaign_id);
+  if (!c || !c.sms_enabled || !c.sms_template.trim()) return;
+  const set = (s: string, body = "") =>
+    sql`update leads set sms_status = ${s}, sms_body = ${body}, updated_at = now() where id = ${lead.id}`;
+
+  const body = renderTemplate(c.sms_template, {
+    prospect_name: lead.first_name || "there",
+    caller_name: "Alex",
+    event_name: c.event_name,
+    event_city: c.event_city,
+    event_venue: c.event_venue,
+    event_date: spokenDate(c.event_date),
+    host_name: c.gd_name,
+  });
+  if (!twilioConfigured()) return set("❌ SMS not configured", body);
+  try {
+    if (await textedRecently(lead.phone)) return set(`🔁 Already texted (${SMS_GAP_DAYS}d)`, body);
+    if ((await sentTodayCount()) >= DAILY_SMS_LIMIT) return set("⏭️ Skipped (daily SMS limit reached)", body);
+    const sid = await sendSms(lead.phone, body);
+    await sql`insert into sms_messages (twilio_sid, direction, phone, body, lead_id)
+              values (${sid}, 'outbound', ${lead.phone}, ${body}, ${lead.id}) on conflict do nothing`;
+    await sql`update leads set sms_status = '✅ SMS Sent', sms_body = ${body}, sms_sent_at = now(), updated_at = now()
+              where id = ${lead.id}`;
+  } catch (e) {
+    await set("❌ " + (e instanceof Error ? e.message : String(e)).slice(0, 200), body);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stale calls: webhook never arrived → ask Vapi directly
+// ---------------------------------------------------------------------------
+
+export async function reconcileStaleCalls(): Promise<number> {
+  const stale = (await sql`
+    select * from leads where status = 'Calling...'
+      and started_at < now() - make_interval(mins => ${STALE_CALL_MINUTES})
+    limit 20`) as Lead[];
+  let fixed = 0;
+  for (const lead of stale) {
+    if (!lead.call_id) {
+      await sql`update leads set status = 'Error', status_detail = 'Call was never created', updated_at = now()
+                where id = ${lead.id} and status = 'Calling...'`;
+      fixed++;
+      continue;
+    }
+    try {
+      const call = await getCall(lead.call_id);
+      if (call?.status === "ended") {
+        await processEndOfCall({ ...call, call, metadata: { leadId: lead.id } });
+        fixed++;
+      } else if (Date.now() - new Date(lead.started_at!).getTime() > 30 * 60_000) {
+        await sql`update leads set status = 'Error', status_detail = 'Auto-cleared (no result after 30 min)', updated_at = now()
+                  where id = ${lead.id} and status = 'Calling...'`;
+        fixed++;
+      }
+    } catch (e) {
+      console.error("reconcile", lead.id, e);
+    }
+  }
+  return fixed;
+}
+
+// ---------------------------------------------------------------------------
+// Inbound SMS replies (polled from Twilio; the number's webhook still points at the sheet)
+// ---------------------------------------------------------------------------
+
+export async function pollInboundReplies(): Promise<number> {
+  if (!twilioConfigured()) return 0;
+  const last = await kvGet("inbound_poll_since");
+  const since = last ? new Date(last.value) : new Date(Date.now() - 60 * 60_000);
+  const { inboundSince } = await import("./twilio");
+  const msgs = await inboundSince(since);
+  let newest = since;
+  let stored = 0;
+  for (const m of msgs) {
+    const at = new Date(m.date_sent ?? m.date_created);
+    if (at > newest) newest = at;
+    const lead = (await sql`select id from leads where phone = ${m.from} order by updated_at desc limit 1`)[0] as
+      | { id: string }
+      | undefined;
+    const ins = await sql`insert into sms_messages (twilio_sid, direction, phone, body, lead_id, created_at)
+                          values (${m.sid}, 'inbound', ${m.from}, ${m.body}, ${lead?.id ?? null}, ${at.toISOString()})
+                          on conflict (twilio_sid) do nothing returning id`;
+    if (ins.length && lead) {
+      await sql`update leads set last_reply = ${m.body}, last_reply_at = ${at.toISOString()}, updated_at = now()
+                where phone = ${m.from}`;
+      stored++;
+    }
+  }
+  await kvSet("inbound_poll_since", newest.toISOString());
+  return stored;
+}

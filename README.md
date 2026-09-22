@@ -1,36 +1,47 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ortus AI Caller
 
-## Getting Started
+Web app version of the "Simple Automated Calling" Google Sheet. A GD fills in the event
+details, uploads their invite list (CSV), and "Alex" (a Vapi voice assistant) calls each lead
+to follow up on the invitation. Voicemail / No Answer leads get an automatic SMS via Twilio.
 
-First, run the development server:
+## Flow
+
+1. **New campaign**: event fields + CSV (`First Name`, `First Phone`, `Email`; phones need a country code).
+2. **Start calling**: pick assistant, calling timezone, calls at once, and the follow-up SMS.
+3. The dispatcher places calls through Vapi. Each call's end-of-call report comes back to
+   `/api/vapi/webhook` (the webhook URL is set per call, so the sheet engine is unaffected).
+   Status, summary, transcript, lead quality and cost are stored, then the next lead is dialled.
+4. **Retry round**: re-calls Voicemail / No Answer leads (defaults to the "FU – NO VM" assistant).
+5. A cron job runs every minute: it resolves calls whose webhook never arrived, refills
+   concurrency slots, resumes once the calling window opens, and pulls SMS replies from Twilio.
+
+## Safety limits
+
+- Calls only Mon–Fri 8:00–21:00 in the chosen timezone
+- $100/day Vapi budget, measured across the whole Vapi account (so it includes the sheet engine)
+- 480 SMS/day and no repeat SMS to a number within 2 days, measured from Twilio's own log
+  (so it also includes texts the sheet sends)
+- 250 calls per run; max 5 concurrent calls
+- Account/config errors (bad key, Vapi 402/429/5xx) pause the campaign instead of failing leads
+
+## Environment
+
+| Var | Notes |
+| --- | --- |
+| `DATABASE_URL` | Neon (Vercel Marketplace), set automatically |
+| `AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Auth.js Google sign-in |
+| `ALLOWED_DOMAINS` | `ortusclub.com,ortus.solutions` |
+| `APP_URL` | Public base URL, used to build the Vapi webhook URL |
+| `VAPI_API_KEY`, `VAPI_PHONE_NUMBER_ID` | Private Vapi key; phone number `+1 617 600 0320` |
+| `VAPI_WEBHOOK_SECRET` | Shared secret on the webhook URL/header |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Follow-up SMS |
+| `CRON_SECRET` | Vercel Cron auth |
+| `DAILY_BUDGET_USD` | Optional, default 100 |
+
+## Development
 
 ```bash
+vercel env pull .env.local
+npm run db:migrate   # applies db/schema.sql (idempotent)
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
