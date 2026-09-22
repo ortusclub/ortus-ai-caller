@@ -6,6 +6,8 @@ import { smsStats, type SmsStats } from "@/lib/sms-stats";
 import { currentUserEmail } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { spokenDate } from "@/lib/time";
+import CampaignFilters from "@/components/campaign-filters";
+import { STATUS_FILTERS } from "@/lib/options";
 
 type Row = {
   id: string;
@@ -22,15 +24,68 @@ type Row = {
   pending: number;
 };
 
-async function CampaignList() {
-  if (!(await currentUserEmail())) return null;
-  const rows = (await sql`
-    select c.id, c.name, c.event_name, c.event_city, c.event_date, c.gd_name, c.status, c.status_note, c.created_by,
-           count(l.*)::int as total,
-           count(*) filter (where l.status = 'Spoke to Human')::int as spoke,
-           count(*) filter (where l.status in ('Queued','Pending','Calling...'))::int as pending
-    from campaigns c left join leads l on l.campaign_id = c.id
-    group by c.id order by c.created_at desc limit 200`) as Row[];
+const PAGE_SIZE = 25;
+
+type Filters = { q: string; status: string; mine: boolean; page: number };
+
+function readFilters(sp: Record<string, string | string[] | undefined>): Filters {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+  const status = one(sp.status);
+  return {
+    q: one(sp.q).trim().slice(0, 100),
+    status: (STATUS_FILTERS as readonly string[]).includes(status) && status !== "all" ? status : "",
+    mine: one(sp.mine) === "1",
+    page: Math.max(1, Math.floor(Number(one(sp.page)) || 1)),
+  };
+}
+
+function pageHref(f: Filters, page: number) {
+  const qs = new URLSearchParams();
+  if (f.q) qs.set("q", f.q);
+  if (f.status) qs.set("status", f.status);
+  if (f.mine) qs.set("mine", "1");
+  if (page > 1) qs.set("page", String(page));
+  const s = qs.toString();
+  return s ? `/?${s}` : "/";
+}
+
+async function CampaignList({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const me = await currentUserEmail();
+  if (!me) return null;
+  const f = readFilters(await searchParams);
+  const pattern = `%${f.q.replace(/[\\%_]/g, (m) => "\\" + m)}%`;
+  const mine = f.mine ? me : "";
+
+  // "Mine" = campaigns you created, or where you're the GD.
+  const [counts, rows] = await Promise.all([
+    sql`
+      select c.status, count(*)::int as n from campaigns c
+      where (${f.q} = '' or c.name ilike ${pattern} or c.event_name ilike ${pattern} or c.event_city ilike ${pattern}
+             or c.gd_name ilike ${pattern} or c.created_by ilike ${pattern})
+        and (${mine} = '' or c.created_by = ${mine} or c.gd_email = ${mine})
+      group by c.status`,
+    sql`
+      select c.id, c.name, c.event_name, c.event_city, c.event_date, c.gd_name, c.status, c.status_note, c.created_by,
+             count(l.*)::int as total,
+             count(*) filter (where l.status = 'Spoke to Human')::int as spoke,
+             count(*) filter (where l.status in ('Queued','Pending','Calling...'))::int as pending
+      from campaigns c left join leads l on l.campaign_id = c.id
+      where (${f.q} = '' or c.name ilike ${pattern} or c.event_name ilike ${pattern} or c.event_city ilike ${pattern}
+             or c.gd_name ilike ${pattern} or c.created_by ilike ${pattern})
+        and (${mine} = '' or c.created_by = ${mine} or c.gd_email = ${mine})
+        and (${f.status} = '' or c.status = ${f.status})
+      group by c.id order by c.created_at desc
+      limit ${PAGE_SIZE} offset ${(f.page - 1) * PAGE_SIZE}`,
+  ]);
+  const statusCounts: Record<string, number> = { all: 0 };
+  for (const r of counts as { status: string; n: number }[]) {
+    statusCounts[r.status] = r.n;
+    statusCounts.all += r.n;
+  }
+  const matching = f.status ? (statusCounts[f.status] ?? 0) : statusCounts.all;
+  const pages = Math.max(1, Math.ceil(matching / PAGE_SIZE));
+  const filtered = Boolean(f.q || f.status || f.mine);
+  const list = rows as Row[];
 
   let stats: SmsStats | null = null;
   try {
@@ -52,9 +107,20 @@ async function CampaignList() {
         </Link>
       </div>
 
-      {rows.length === 0 ? (
+      <CampaignFilters counts={statusCounts} />
+
+      {list.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-12 text-center text-gray-500">
-          No campaigns yet. Create one to upload your invite list.
+          {filtered ? (
+            <>
+              No campaigns match these filters.{" "}
+              <Link href="/" className="text-[#b08d4f] underline">
+                Clear filters
+              </Link>
+            </>
+          ) : (
+            "No campaigns yet. Create one to upload your invite list."
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
@@ -70,7 +136,7 @@ async function CampaignList() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {rows.map((r) => {
+              {list.map((r) => {
                 const d = r.event_date;
                 const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
                 return (
@@ -101,16 +167,42 @@ async function CampaignList() {
               })}
             </tbody>
           </table>
+          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
+            <span>
+              {(f.page - 1) * PAGE_SIZE + 1}–{(f.page - 1) * PAGE_SIZE + list.length} of {matching}
+            </span>
+            {pages > 1 && (
+              <div className="flex items-center gap-3">
+                {f.page > 1 ? (
+                  <Link href={pageHref(f, f.page - 1)} className="text-[#b08d4f] underline">
+                    ← Newer
+                  </Link>
+                ) : (
+                  <span className="text-gray-300">← Newer</span>
+                )}
+                <span>
+                  Page {f.page} of {pages}
+                </span>
+                {f.page < pages ? (
+                  <Link href={pageHref(f, f.page + 1)} className="text-[#b08d4f] underline">
+                    Older →
+                  </Link>
+                ) : (
+                  <span className="text-gray-300">Older →</span>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </>
   );
 }
 
-export default function Home() {
+export default function Home(props: PageProps<"/">) {
   return (
     <Shell>
-      <CampaignList />
+      <CampaignList searchParams={props.searchParams} />
     </Shell>
   );
 }
