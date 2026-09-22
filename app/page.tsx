@@ -94,27 +94,49 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
     console.error("smsStats", e);
   }
 
+  const running = statusCounts.running ?? 0;
+  const statCell = (k: string, v: number | string, tone?: string) => (
+    <div className="px-5 first:pl-0 border-l first:border-l-0 border-hairline">
+      <div className="text-[0.56rem] uppercase tracking-[0.22em] text-gray">{k}</div>
+      <div className="display text-[1.5rem] mt-1" style={tone ? { color: tone } : undefined}>
+        {v}
+      </div>
+    </div>
+  );
+
   return (
     <>
+      <header className="flex flex-wrap items-end justify-between gap-6 border-b border-hairline pb-[18px] mb-[22px]">
+        <div>
+          <div className="label">Ortus AI Caller</div>
+          <h1 className="display text-[3.2rem] md:text-[4.2rem] mt-1">Campaigns</h1>
+        </div>
+        <div className="flex items-end gap-6">
+          <div className="flex">
+            {statCell("Campaigns", statusCounts.all)}
+            {statCell("Running", running, running ? "var(--green)" : undefined)}
+            {stats && statCell("SMS today", `${stats.today.sent}/${stats.limit}`)}
+          </div>
+          <Link href="/campaigns/new" className="btn btn-primary">
+            + New campaign
+          </Link>
+        </div>
+      </header>
+
       {stats && <SmsTracker stats={stats} />}
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-serif text-[#12100e]">Campaigns</h2>
-        <Link
-          href="/campaigns/new"
-          className="rounded-lg bg-[#484d49] text-white px-4 py-2.5 text-sm font-medium hover:bg-[#12100e]"
-        >
-          + New campaign
-        </Link>
+
+      <div className="flex items-center gap-4 mt-12 mb-5 pt-6 border-t" style={{ borderColor: "rgba(247,190,104,0.35)" }}>
+        <h2 className="display text-[2.4rem]">All campaigns</h2>
       </div>
 
       <CampaignFilters counts={statusCounts} />
 
       {list.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 p-12 text-center text-gray-500">
+        <div className="card p-12 text-center text-gray text-[0.95rem]">
           {filtered ? (
             <>
               No campaigns match these filters.{" "}
-              <Link href="/" className="text-[#b08d4f] underline">
+              <Link href="/" className="text-ink underline underline-offset-4 decoration-gold">
                 Clear filters
               </Link>
             </>
@@ -123,43 +145,43 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
           )}
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+        <div className="card overflow-x-auto">
+          <table className="deck-table w-full text-[0.85rem]">
+            <thead>
               <tr>
-                <th className="px-4 py-3">Campaign</th>
-                <th className="px-4 py-3">Event</th>
-                <th className="px-4 py-3">GD</th>
-                <th className="px-4 py-3 text-right">Leads</th>
-                <th className="px-4 py-3 text-right">Spoke</th>
-                <th className="px-4 py-3">Status</th>
+                <th>Campaign</th>
+                <th>Event</th>
+                <th>GD</th>
+                <th className="!text-right">Leads</th>
+                <th className="!text-right">Spoke</th>
+                <th>Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody>
               {list.map((r) => {
                 const d = r.event_date;
                 const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
                 return (
-                  <tr key={r.id} className="hover:bg-[#fdf6ea]">
-                    <td className="px-4 py-3">
-                      <Link href={`/campaigns/${r.id}`} className="font-medium text-[#12100e] hover:underline">
+                  <tr key={r.id}>
+                    <td>
+                      <Link href={`/campaigns/${r.id}`} className="display text-[1.15rem] tracking-[0.02em] hover:text-gold">
                         {r.name}
                       </Link>
-                      <div className="text-xs text-gray-400">{r.created_by}</div>
+                      <div className="text-[0.72rem] text-gray">{r.created_by}</div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td>
                       <div>{r.event_name}</div>
-                      <div className="text-xs text-gray-500">
+                      <div className="text-[0.72rem] text-gray">
                         {r.event_city} · {spokenDate(iso)}
                       </div>
                     </td>
-                    <td className="px-4 py-3">{r.gd_name}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{r.total}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{r.spoke}</td>
-                    <td className="px-4 py-3">
+                    <td>{r.gd_name}</td>
+                    <td className="text-right tabular-nums">{r.total}</td>
+                    <td className="text-right tabular-nums">{r.spoke}</td>
+                    <td>
                       <StatusBadge status={r.status} />
                       {r.status === "running" && r.status_note && (
-                        <div className="text-xs text-gray-500 mt-1">{r.status_note}</div>
+                        <div className="text-[0.72rem] text-gray mt-1.5">{r.status_note}</div>
                       )}
                     </td>
                   </tr>
@@ -167,28 +189,28 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
               })}
             </tbody>
           </table>
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
+          <div className="flex items-center justify-between px-4 py-3 text-[0.6rem] uppercase tracking-[0.16em] text-gray">
             <span>
               {(f.page - 1) * PAGE_SIZE + 1}–{(f.page - 1) * PAGE_SIZE + list.length} of {matching}
             </span>
             {pages > 1 && (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
                 {f.page > 1 ? (
-                  <Link href={pageHref(f, f.page - 1)} className="text-[#b08d4f] underline">
+                  <Link href={pageHref(f, f.page - 1)} className="chip">
                     ← Newer
                   </Link>
                 ) : (
-                  <span className="text-gray-300">← Newer</span>
+                  <span className="chip opacity-40 pointer-events-none">← Newer</span>
                 )}
-                <span>
-                  Page {f.page} of {pages}
+                <span className="px-2">
+                  Page {f.page} / {pages}
                 </span>
                 {f.page < pages ? (
-                  <Link href={pageHref(f, f.page + 1)} className="text-[#b08d4f] underline">
+                  <Link href={pageHref(f, f.page + 1)} className="chip">
                     Older →
                   </Link>
                 ) : (
-                  <span className="text-gray-300">Older →</span>
+                  <span className="chip opacity-40 pointer-events-none">Older →</span>
                 )}
               </div>
             )}

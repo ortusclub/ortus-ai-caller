@@ -3,14 +3,12 @@
 import { useState } from "react";
 import type { SmsStats } from "@/lib/sms-stats";
 
-// Single-series viz: sequential blue (validated), same-ramp light track for the meter.
-// Status colours are reserved for the meter fill + status label (always with icon + text).
-const BAR = "#2a78d6";
-const TRACK = "#cde2fb";
+// Monochrome like the Outreach deck: ink bars, gold marks "today" (the active item).
+// Meter fill turns warn/red near the cap; status always carries an icon + label.
 const STATUS = {
-  ok: { color: "#0ca30c", icon: "●", label: "OK" },
-  warn: { color: "#fab219", icon: "▲", label: "Getting close" },
-  crit: { color: "#d03b3b", icon: "■", label: "Near limit" },
+  ok: { color: "var(--green)", icon: "●", label: "OK" },
+  warn: { color: "var(--warn)", icon: "▲", label: "Getting close" },
+  crit: { color: "var(--red)", icon: "■", label: "Near limit" },
 };
 
 function dayLabel(iso: string) {
@@ -30,31 +28,30 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
   const pct = Math.min(100, Math.round((sent / stats.limit) * 100));
   const remaining = Math.max(0, stats.limit - sent);
   const status = pct >= 90 ? STATUS.crit : pct >= 80 ? STATUS.warn : STATUS.ok;
-  const meterFill = pct >= 80 ? status.color : BAR;
+  const meterFill = pct >= 80 ? status.color : "var(--ink)";
   const max = Math.max(1, ...stats.days.map((d) => d.sent));
   const hovered = hover !== null ? stats.days[hover] : null;
 
   return (
-    <section className="bg-white rounded-xl border border-gray-200 p-5 mb-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-        <h3 className="font-semibold text-[#12100e]">📱 Daily SMS limit</h3>
-        <span className="text-xs text-gray-500">
-          {stats.from} · all texts from this number (app + sheet) · resets at midnight Rome time
+    <section className="card px-[26px] py-[22px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-5">
+        <div className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">Daily SMS limit</div>
+        <span className="label" style={{ letterSpacing: "0.14em" }}>
+          {stats.from} · app + sheet · resets midnight Rome
         </span>
       </div>
 
-      <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-8">
+      <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-10">
         {/* Today */}
         <div>
-          <div className="text-xs text-gray-500 mb-1">Sent today</div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-5xl font-semibold text-[#12100e] leading-none">{sent}</span>
-            <span className="text-sm text-gray-500">/ {stats.limit}</span>
+          <div className="label">Sent today</div>
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="display text-[4rem]">{sent}</span>
+            <span className="text-[0.85rem] text-gray">/ {stats.limit}</span>
           </div>
 
           <div
-            className="mt-4 h-2.5 rounded-full overflow-hidden"
-            style={{ background: TRACK }}
+            className="mt-4 h-[6px] rounded-full overflow-hidden bg-hairline-soft"
             role="meter"
             aria-valuemin={0}
             aria-valuemax={stats.limit}
@@ -64,18 +61,19 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
             <div className="h-full rounded-full" style={{ width: `${Math.max(pct, sent ? 1 : 0)}%`, background: meterFill }} />
           </div>
 
-          <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
-            <div>
-              <dt className="text-xs text-gray-500">Remaining</dt>
-              <dd className="font-medium text-[#12100e]">{remaining}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-gray-500">Used</dt>
-              <dd className="font-medium text-[#12100e]">{pct}%</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-gray-500">Status</dt>
-              <dd className="font-medium text-[#12100e] flex items-center gap-1.5">
+          <dl className="mt-5 grid grid-cols-3 border-t border-hairline">
+            {[
+              ["Remaining", String(remaining)],
+              ["Used", `${pct}%`],
+            ].map(([k, v]) => (
+              <div key={k} className="pt-3 pr-3 border-r border-hairline">
+                <dt className="label">{k}</dt>
+                <dd className="display text-[1.5rem] mt-1">{v}</dd>
+              </div>
+            ))}
+            <div className="pt-3 pl-3">
+              <dt className="label">Status</dt>
+              <dd className="mt-2 flex items-center gap-1.5 text-[0.8rem] font-medium">
                 <span style={{ color: status.color }} aria-hidden>
                   {status.icon}
                 </span>
@@ -84,7 +82,7 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
             </div>
           </dl>
           {failed > 0 && (
-            <p className="mt-3 text-xs text-gray-500">
+            <p className="mt-4 text-[0.75rem] text-gray">
               {failed} of today&apos;s texts failed to deliver (blocked countries or invalid numbers).
             </p>
           )}
@@ -93,46 +91,45 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
         {/* Last 7 days */}
         <div>
           <div className="flex items-baseline justify-between mb-2">
-            <div className="text-xs text-gray-500">Last 7 days</div>
-            <button onClick={() => setShowTable(!showTable)} className="text-xs text-[#b08d4f] underline">
-              {showTable ? "Show chart" : "Show table"}
+            <div className="label">Last 7 days</div>
+            <button onClick={() => setShowTable(!showTable)} className="chip !py-1 !px-3">
+              {showTable ? "Chart" : "Table"}
             </button>
           </div>
 
           {showTable ? (
-            <table className="w-full text-sm">
+            <table className="deck-table w-full text-[0.85rem]">
               <thead>
-                <tr className="text-left text-xs text-gray-500">
-                  <th className="py-1 font-normal">Date</th>
-                  <th className="py-1 font-normal text-right">Sent</th>
-                  <th className="py-1 font-normal text-right">Failed</th>
+                <tr>
+                  <th className="!px-0">Date</th>
+                  <th className="!text-right">Sent</th>
+                  <th className="!text-right !pr-0">Failed</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 tabular-nums">
+              <tbody className="tabular-nums">
                 {stats.days.map((d) => (
                   <tr key={d.date}>
-                    <td className="py-1">{dayLabel(d.date).long}</td>
-                    <td className="py-1 text-right">{d.sent}</td>
-                    <td className="py-1 text-right text-gray-500">{d.failed}</td>
+                    <td className="!px-0 !py-1.5">{dayLabel(d.date).long}</td>
+                    <td className="!py-1.5 text-right">{d.sent}</td>
+                    <td className="!py-1.5 !pr-0 text-right text-gray">{d.failed}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           ) : (
-            <div className="relative">
-              {/* tooltip */}
-              <div className="h-6 text-xs text-gray-700">
+            <div>
+              <div className="h-6 text-[0.75rem]">
                 {hovered ? (
                   <span>
                     <b>{dayLabel(hovered.date).long}</b> · {hovered.sent} sent
                     {hovered.failed ? ` · ${hovered.failed} failed` : ""}
                   </span>
                 ) : (
-                  <span className="text-gray-400">Hover a day for details · busiest day {max}</span>
+                  <span className="text-gray">Hover a day for details · busiest {max}</span>
                 )}
               </div>
-              <div className="relative h-32 border-b border-gray-200">
-                <div className="absolute inset-x-0 top-0 border-t border-dashed border-gray-100" />
+              <div className="relative h-32 border-b border-hairline">
+                <div className="absolute inset-x-0 top-0 border-t border-dashed border-hairline-soft" />
                 <div className="absolute inset-0 flex items-end gap-[2px]">
                   {stats.days.map((d, i) => {
                     const isToday = i === stats.days.length - 1;
@@ -145,12 +142,11 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
                         aria-label={`${dayLabel(d.date).long}: ${d.sent} sent`}
                       >
                         <div
-                          className="w-full max-w-10 rounded-t transition-opacity"
+                          className="w-full max-w-9 rounded-t transition-opacity"
                           style={{
                             height: d.sent ? `${Math.max(2, (d.sent / max) * 100)}%` : "0",
-                            background: BAR,
-                            opacity: hover === null || hover === i ? 1 : 0.45,
-                            outline: isToday ? `2px solid ${TRACK}` : undefined,
+                            background: isToday ? "var(--gold)" : "var(--ink)",
+                            opacity: hover === null || hover === i ? 1 : 0.4,
                           }}
                         />
                       </div>
@@ -158,11 +154,13 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
                   })}
                 </div>
               </div>
-              <div className="flex gap-[2px] mt-1">
+              <div className="flex gap-[2px] mt-1.5">
                 {stats.days.map((d, i) => (
                   <div
                     key={d.date}
-                    className={`flex-1 text-center text-[11px] ${i === stats.days.length - 1 ? "font-semibold text-[#12100e]" : "text-gray-500"}`}
+                    className={`flex-1 text-center text-[0.58rem] uppercase tracking-[0.14em] ${
+                      i === stats.days.length - 1 ? "font-semibold text-ink" : "text-gray"
+                    }`}
                   >
                     {i === stats.days.length - 1 ? "Today" : dayLabel(d.date).short}
                   </div>

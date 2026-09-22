@@ -1,48 +1,293 @@
 @import "tailwindcss";
 
+/*
+ * Ortus "Command Deck" look, copied from the Ortus Outreach app
+ * (public/css/style.css + dashboard-v0.3.css): monochrome, hairline borders,
+ * gold reserved for the primary CTA and active/selected state, pill controls,
+ * uppercase tracked labels, Bebas Neue display type.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #fafafa;
+  --bg-soft: #faf9f7;
+  --ink: #0a0a0a;
+  --gray: #6b6b6b;
+  --gray-faint: #b8b8b6;
+  --hairline: rgba(0, 0, 0, 0.15);
+  --hairline-soft: rgba(0, 0, 0, 0.06);
+  --card-bg: #ffffff;
+  --card-bg-hover: #fbfaf6;
+  --card-border: rgba(0, 0, 0, 0.18);
+  --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  --row-hover: rgba(0, 0, 0, 0.025);
+  --gold: #f7be68;
+  --gold-tint-bg: rgba(247, 190, 104, 0.16);
+  --green: #3fb950;
+  --red: #f85149;
+  --blue: #4a7bb8;
+  --warn: #f2a03d;
+  --stop: #5b6577;
   color-scheme: light;
 }
 
+:root.theme-dark {
+  --bg: #0a0a0a;
+  --bg-soft: rgba(255, 255, 255, 0.03);
+  --ink: #fafafa;
+  --gray: #999999;
+  --gray-faint: #5a5a58;
+  --hairline: rgba(255, 255, 255, 0.15);
+  --hairline-soft: rgba(255, 255, 255, 0.06);
+  --card-bg: rgba(255, 255, 255, 0.05);
+  --card-bg-hover: rgba(255, 255, 255, 0.08);
+  --card-border: rgba(255, 255, 255, 0.18);
+  --card-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  --row-hover: rgba(255, 255, 255, 0.04);
+  --gold-tint-bg: rgba(247, 190, 104, 0.1);
+  --blue: #6ea3d4;
+  --stop: #9aa4b8;
+  color-scheme: dark;
+}
+
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-bg-soft: var(--bg-soft);
+  --color-ink: var(--ink);
+  --color-gray: var(--gray);
+  --color-gray-faint: var(--gray-faint);
+  --color-hairline: var(--hairline);
+  --color-hairline-soft: var(--hairline-soft);
+  --color-card: var(--card-bg);
+  --color-card-hover: var(--card-bg-hover);
+  --color-card-border: var(--card-border);
+  --color-row-hover: var(--row-hover);
+  --color-gold: var(--gold);
+  --color-gold-tint: var(--gold-tint-bg);
+  --color-ok: var(--green);
+  --color-bad: var(--red);
+  --color-info: var(--blue);
+  --color-warn: var(--warn);
+  --color-stop: var(--stop);
+  --font-sans: var(--font-body), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-display), "Arial Narrow", sans-serif;
 }
 
-/* The tool is light-themed; don't let OS dark mode wash out text on white cards. */
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
 }
 
-/* base-layer defaults so Tailwind utilities (e.g. text-white) still win */
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
 @layer base {
   input,
   select,
   textarea,
   button {
-    color: #171717;
+    color: var(--ink);
   }
-
   input::placeholder,
   textarea::placeholder {
-    color: #9ca3af;
+    color: var(--gray);
+    opacity: 0.6;
   }
 }
 
 @layer components {
+  /* Display type (Bebas Neue, uppercase) */
+  .display {
+    font-family: var(--font-display), "Arial Narrow", sans-serif;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    line-height: 1;
+  }
+
+  /* Small uppercase tracked label */
+  .label {
+    display: block;
+    font-size: 0.62rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--gray);
+  }
+
+  /* Buttons: pill, uppercase, opacity hover */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 24px;
+    border: 1px solid var(--ink);
+    border-radius: 9999px;
+    font-size: 0.68rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .btn:hover {
+    opacity: 0.6;
+  }
+  .btn:active {
+    opacity: 0.4;
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+    transform: none;
+  }
+  /* Primary CTA = Outreach's Start button: ink pill, gold label */
   .btn-primary {
-    @apply inline-flex items-center rounded-lg bg-[#484d49] px-4 py-2 text-sm font-medium text-white hover:bg-[#12100e] disabled:opacity-40 disabled:cursor-not-allowed;
+    background: var(--ink);
+    color: var(--gold);
+    border-color: var(--ink);
+  }
+  .btn-primary:hover {
+    opacity: 0.85;
+  }
+  /* Dark: Outreach's Start button = transparent pill, gold label, ink border */
+  :root.theme-dark .btn-primary {
+    background: transparent;
+    color: var(--gold);
+    border-color: var(--ink);
   }
   .btn-secondary {
-    @apply inline-flex items-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-40;
+    border-color: var(--hairline);
+  }
+  .btn-secondary:hover {
+    opacity: 0.6;
+    border-color: var(--ink);
   }
   .btn-danger {
-    @apply inline-flex items-center rounded-lg border border-red-300 bg-white px-4 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-40;
+    background: var(--red);
+    color: #fff;
+    border-color: var(--red);
+    font-weight: 500;
+  }
+  .btn-danger:hover {
+    opacity: 0.85;
+  }
+  .btn-sm {
+    padding: 8px 16px;
+    font-size: 0.62rem;
+  }
+
+  /* Flat inputs: bottom hairline only */
+  .field {
+    width: 100%;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--hairline);
+    border-radius: 0;
+    padding: 10px 0;
+    font-size: 0.95rem;
+    color: var(--ink);
+    transition: border-color 0.15s;
+  }
+  .field:focus {
+    outline: none;
+    border-bottom-color: var(--ink);
+  }
+  select.field {
+    cursor: pointer;
+    padding-right: 24px;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%23999' d='M0 0l5 6 5-6z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 4px center;
+  }
+  select.field option {
+    background: var(--card-bg);
+    color: var(--ink);
+  }
+  textarea.field {
+    border: 1px solid var(--hairline);
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 0.9rem;
+  }
+  textarea.field:focus {
+    border-color: var(--ink);
+  }
+
+  /* Cards */
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    box-shadow: var(--card-shadow);
+  }
+
+  /* Pills / chips */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border: 1px solid var(--hairline);
+    border-radius: 9999px;
+    font-size: 0.6rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--gray);
+    background: transparent;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .chip:hover {
+    color: var(--ink);
+  }
+  .chip-active {
+    color: var(--ink);
+    border-color: var(--gold);
+    background: var(--gold-tint-bg);
+    font-weight: 600;
+  }
+
+  /* Outlined status tag (colour set inline via currentColor) */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    padding: 3px 9px;
+    border: 1px solid currentColor;
+    border-radius: 9999px;
+    font-size: 0.56rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  /* Hairline table */
+  .deck-table th {
+    font-size: 0.56rem;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--gray);
+    text-align: left;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .deck-table td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--hairline-soft);
+    vertical-align: top;
+  }
+  .deck-table tbody tr:hover {
+    background: var(--row-hover);
   }
 }

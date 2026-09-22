@@ -7,7 +7,7 @@ export default async function CampaignPage(props: PageProps<"/campaigns/[id]">) 
   const { id } = await props.params;
   return (
     <Shell>
-      <Link href="/" className="text-sm text-gray-500 hover:text-black">
+      <Link href="/" className="label hover:text-ink inline-block mb-2">
         ← Campaigns
       </Link>
       <CampaignView id={id} defaultSmsTemplate={DEFAULT_SMS_TEMPLATE} />

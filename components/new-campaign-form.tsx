@@ -50,17 +50,16 @@ function Field({
 }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-gray-600 mb-1">
-        {label} <span className="text-red-500">*</span>
+      <label className="label">
+        {label} <span className="text-gold">*</span>
       </label>
       {children}
-      {hint && <p className="text-xs text-gray-400 mt-1">{hint}</p>}
+      {hint && <p className="text-[0.72rem] text-gray mt-1.5">{hint}</p>}
     </div>
   );
 }
 
-const input =
-  "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#f7be68]";
+const input = "field";
 
 export default function NewCampaignForm({
   defaultGdName,
@@ -187,14 +186,12 @@ export default function NewCampaignForm({
 
   return (
     <form onSubmit={submit} className="space-y-6">
-      <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h3 className="font-semibold text-[#12100e] mb-4">
-          <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#f7be68] text-xs font-bold mr-2">
-            1
-          </span>
-          Campaign & event details
-        </h3>
-        <div className="grid sm:grid-cols-2 gap-4">
+      <section className="card px-[26px] py-[22px]">
+        <div className="flex items-baseline gap-3 mb-6">
+          <span className="display text-[1.6rem] text-gold">I.</span>
+          <h3 className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">Campaign & event details</h3>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-x-10 gap-y-6">
           <Field label="Campaign Name" hint="Internal name, e.g. HPE_GUES_SG_FO Darrell_Initial">
             <input className={input} value={f.name} onChange={set("name")} required />
           </Field>
@@ -202,7 +199,7 @@ export default function NewCampaignForm({
             <input className={input} value={f.eventName} onChange={set("eventName")} required />
           </Field>
           <Field label="Event Location (Venue + City)">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-4">
               <input className={input} placeholder="Venue" value={f.eventVenue} onChange={set("eventVenue")} required />
               <input className={input} placeholder="City" value={f.eventCity} onChange={set("eventCity")} required />
             </div>
@@ -251,71 +248,73 @@ export default function NewCampaignForm({
           </Field>
           <div className="sm:col-span-2">
             <Field label="Event Context" hint="The topic in a sentence or two — Alex uses it to explain the event">
-              <textarea className={input + " min-h-24"} value={f.eventContext} onChange={set("eventContext")} required />
+              <textarea className={input + " min-h-24 mt-2"} value={f.eventContext} onChange={set("eventContext")} required />
             </Field>
           </div>
         </div>
       </section>
 
-      <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h3 className="font-semibold text-[#12100e] mb-1">
-          <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#f7be68] text-xs font-bold mr-2">
-            2
-          </span>
-          Upload CSV
-        </h3>
-        <p className="text-sm text-gray-500 mb-4">
+      <section className="card px-[26px] py-[22px]">
+        <div className="flex items-baseline gap-3 mb-6">
+          <span className="display text-[1.6rem] text-gold">II.</span>
+          <h3 className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">Upload CSV</h3>
+        </div>
+        <p className="text-[0.85rem] text-gray mb-5 -mt-2">
           Columns: <b>First Name</b>, <b>First Phone</b>, <b>Email</b> (optional: <b>Record ID</b>,{" "}
           <b>Email Verification</b>). Phone numbers must include the country code (e.g. +44…, +1…).{" "}
-          <button type="button" onClick={downloadSample} className="text-[#b08d4f] underline">
+          <button type="button" onClick={downloadSample} className="text-ink underline underline-offset-4 decoration-gold">
             Download a sample
           </button>
         </p>
-        <label className="inline-flex cursor-pointer rounded-lg border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50 bg-white">
+        <label className="btn btn-secondary">
           {fileName ? "Choose a different file" : "Choose CSV file"}
           <input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
-        {fileName && <span className="ml-3 text-sm text-gray-600">{fileName}</span>}
-        {csvError && <p className="mt-3 text-sm text-red-600">{csvError}</p>}
+        {fileName && <span className="ml-4 text-[0.85rem] text-gray">{fileName}</span>}
+        {csvError && <p className="mt-3 text-[0.85rem] text-bad">{csvError}</p>}
 
         {leads.length > 0 && (
-          <div className="mt-4">
-            <div className="flex flex-wrap gap-2 text-sm mb-3">
-              <span className="rounded-full bg-green-100 text-green-800 px-3 py-1">{stats.valid} ready to call</span>
+          <div className="mt-6">
+            <div className="flex flex-wrap gap-2 mb-4">
+              <span className="tag" style={{ color: "var(--green)" }}>
+                {stats.valid} ready to call
+              </span>
               {stats.invalid > 0 && (
-                <span className="rounded-full bg-red-100 text-red-700 px-3 py-1">{stats.invalid} skipped</span>
+                <span className="tag" style={{ color: "var(--red)" }}>
+                  {stats.invalid} skipped
+                </span>
               )}
               {stats.warned > 0 && (
-                <span className="rounded-full bg-amber-100 text-amber-800 px-3 py-1">
+                <span className="tag" style={{ color: "var(--warn)" }}>
                   {stats.warned} can be called but not texted
                 </span>
               )}
             </div>
-            <div className="max-h-80 overflow-auto border border-gray-200 rounded-lg">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500 sticky top-0">
+            <div className="max-h-80 overflow-auto border-t border-hairline">
+              <table className="deck-table w-full text-[0.82rem]">
+                <thead className="sticky top-0 bg-card">
                   <tr>
-                    <th className="px-3 py-2">Row</th>
-                    <th className="px-3 py-2">First Name</th>
-                    <th className="px-3 py-2">Phone</th>
-                    <th className="px-3 py-2">Email</th>
-                    <th className="px-3 py-2">Check</th>
+                    <th>Row</th>
+                    <th>First Name</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th>Check</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody>
                   {leads.map((l) => (
-                    <tr key={l.row} className={l.error ? "bg-red-50/60" : ""}>
-                      <td className="px-3 py-1.5 text-gray-400">{l.row}</td>
-                      <td className="px-3 py-1.5">{l.firstName || <span className="text-gray-400">—</span>}</td>
-                      <td className="px-3 py-1.5 font-mono text-xs">{l.e164 ?? l.phone}</td>
-                      <td className="px-3 py-1.5">{l.email}</td>
-                      <td className="px-3 py-1.5 text-xs">
+                    <tr key={l.row} className={l.error ? "opacity-60" : ""}>
+                      <td className="!py-2 text-gray">{l.row}</td>
+                      <td className="!py-2">{l.firstName || <span className="text-gray">—</span>}</td>
+                      <td className="!py-2 tabular-nums">{l.e164 ?? l.phone}</td>
+                      <td className="!py-2">{l.email}</td>
+                      <td className="!py-2 text-[0.75rem]">
                         {l.error ? (
-                          <span className="text-red-600">{l.error}</span>
+                          <span className="text-bad">{l.error}</span>
                         ) : l.warning ? (
-                          <span className="text-amber-700">{l.warning}</span>
+                          <span className="text-warn">{l.warning}</span>
                         ) : (
-                          <span className="text-green-700">OK</span>
+                          <span className="text-ok">OK</span>
                         )}
                       </td>
                     </tr>
@@ -327,16 +326,12 @@ export default function NewCampaignForm({
         )}
       </section>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      <div className="flex items-center gap-4">
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="rounded-lg bg-[#484d49] text-white px-6 py-3 font-medium hover:bg-[#12100e] disabled:opacity-40"
-        >
+      {error && <p className="text-[0.85rem] text-bad">{error}</p>}
+      <div className="flex flex-wrap items-center gap-5">
+        <button type="submit" disabled={!canSubmit} className="btn btn-primary">
           {saving ? "Creating…" : `Create campaign${stats.valid ? ` (${stats.valid} leads)` : ""}`}
         </button>
-        <span className="text-xs text-gray-500">Nothing is called yet: you&apos;ll choose when to start on the next screen.</span>
+        <span className="text-[0.75rem] text-gray">Nothing is called yet: you&apos;ll choose when to start on the next screen.</span>
       </div>
     </form>
   );

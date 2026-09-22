@@ -39,7 +39,7 @@ export default function CampaignFilters({ counts }: { counts: Record<string, num
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-60">
           <svg
-            className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400"
+            className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray"
             viewBox="0 0 20 20"
             fill="none"
             stroke="currentColor"
@@ -55,25 +55,27 @@ export default function CampaignFilters({ counts }: { counts: Record<string, num
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search campaign, event, city, GD or creator…"
             aria-label="Search campaigns"
-            className="w-full rounded-lg border border-gray-300 bg-white pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#f7be68]"
+            className="w-full rounded-full border border-hairline bg-card pl-10 pr-4 py-2.5 text-[0.9rem] focus:outline-none focus:border-ink"
           />
         </div>
-        <label className="flex items-center gap-2 text-sm cursor-pointer select-none rounded-lg border border-gray-300 bg-white px-3 py-2 hover:bg-gray-50">
-          <input type="checkbox" checked={mine} onChange={(e) => update({ mine: e.target.checked ? "1" : null })} />
-          My campaigns
-        </label>
-        {pending && <span className="text-xs text-gray-400">Loading…</span>}
+        <button
+          type="button"
+          aria-pressed={mine}
+          onClick={() => update({ mine: mine ? null : "1" })}
+          className={`chip !py-2.5 !px-5 ${mine ? "chip-active" : ""}`}
+        >
+          {mine ? "✓ " : ""}My campaigns
+        </button>
+        {pending && <span className="label">Loading…</span>}
       </div>
       <div className="flex flex-wrap gap-2">
         {STATUS_FILTERS.map((s) => (
           <button
             key={s}
             onClick={() => update({ status: s === "all" ? null : s })}
-            className={`rounded-full px-3 py-1 text-xs capitalize ${
-              status === s ? "bg-[#1e221f] text-white" : "bg-white border border-gray-200 text-gray-700 hover:bg-gray-100"
-            }`}
+            className={`chip ${status === s ? "chip-active" : ""}`}
           >
-            {s} <span className={status === s ? "text-gray-300" : "text-gray-400"}>{counts[s] ?? 0}</span>
+            {s} <span className="opacity-60 tabular-nums">{counts[s] ?? 0}</span>
           </button>
         ))}
       </div>

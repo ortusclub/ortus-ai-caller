@@ -95,25 +95,27 @@ export default function LaunchPanel({
   const canLaunch = !!assistant && open && !busy;
 
   return (
-    <section className="bg-white rounded-xl shadow-sm border-2 border-[#f7be68] p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h3 className="font-semibold text-[#12100e]">
+    <section className="card px-[26px] py-[22px] relative overflow-hidden">
+      <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-gold" aria-hidden />
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h3 className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">
           {mode === "start" ? `Start calling · ${count} leads` : `Retry round · ${count} Voicemail / No Answer leads`}
         </h3>
         {local && (
           <span
-            className={`rounded-full px-3 py-1 text-xs font-bold ${open ? "bg-green-100 text-green-800" : "bg-red-100 text-red-700"}`}
+            className="tag"
+            style={{ color: open ? "var(--green)" : "var(--red)" }}
           >
             {open ? "🟢 Window open" : "🔴 Window closed"} · {local.weekday} {local.time}
           </span>
         )}
       </div>
 
-      <div className="grid sm:grid-cols-3 gap-4">
+      <div className="grid sm:grid-cols-3 gap-x-10 gap-y-6">
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Assistant</label>
+          <label className="label">Assistant</label>
           <select
-            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+            className="field"
             value={assistantId}
             onChange={(e) => setAssistantId(e.target.value)}
           >
@@ -124,12 +126,12 @@ export default function LaunchPanel({
               </option>
             ))}
           </select>
-          {assistantError && <p className="text-xs text-red-600 mt-1">{assistantError}</p>}
+          {assistantError && <p className="text-[0.75rem] text-bad mt-1.5">{assistantError}</p>}
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Calling timezone</label>
+          <label className="label">Calling timezone</label>
           <select
-            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+            className="field"
             value={tz}
             onChange={(e) => setTz(e.target.value)}
           >
@@ -139,66 +141,66 @@ export default function LaunchPanel({
               </option>
             ))}
           </select>
-          <p className="text-xs text-gray-400 mt-1">Use the leads&apos; timezone. Calls only go out {CALLING_WINDOW_LABEL}.</p>
+          <p className="text-[0.72rem] text-gray mt-1.5">Use the leads&apos; timezone. Calls only go out {CALLING_WINDOW_LABEL}.</p>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Calls at once</label>
+          <label className="label">Calls at once</label>
           <input
             type="number"
             min={1}
             max={5}
             value={concurrency}
             onChange={(e) => setConcurrency(Math.max(1, Math.min(5, Number(e.target.value) || 1)))}
-            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+            className="field"
           />
         </div>
       </div>
 
-      <div className="mt-5 border-t border-gray-100 pt-4">
-        <label className="flex items-center gap-2 text-sm font-medium">
+      <div className="mt-7 border-t border-hairline pt-5">
+        <label className="flex items-center gap-2 text-[0.85rem] font-medium cursor-pointer">
           <input type="checkbox" checked={smsEnabled} onChange={(e) => setSmsEnabled(e.target.checked)} />
           Text a follow-up after Voicemail / No Answer
         </label>
         {smsEnabled && (
-          <div className="mt-2">
+          <div className="mt-3">
             <textarea
               ref={smsRef}
               value={smsTemplate}
               onChange={(e) => setSmsTemplate(e.target.value)}
-              className="w-full min-h-24 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+              className="field min-h-24"
             />
-            <div className="flex flex-wrap gap-1 mt-1">
+            <div className="flex flex-wrap gap-1.5 mt-2">
               {VARS.map((v) => (
                 <button
                   key={v}
                   type="button"
                   onClick={() => insertVar(v)}
-                  className="rounded-full bg-[#fdf6ea] text-[#8a6a33] px-2 py-0.5 text-[11px] hover:bg-[#f7be68]"
+                  className="chip !py-1 !px-2.5 !normal-case !tracking-normal !text-[0.7rem]"
                 >
                   + {`{{${v}}}`}
                 </button>
               ))}
             </div>
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-[0.72rem] text-gray mt-2">
               Skipped automatically if the number was texted in the last 2 days or the 500/day limit is reached.
             </p>
           </div>
         )}
       </div>
 
-      <div className="mt-5 flex items-center gap-4">
+      <div className="mt-7 flex flex-wrap items-center gap-5">
         <button
           disabled={!canLaunch}
           onClick={() =>
             assistant &&
             onLaunch({ assistantId: assistant.id, assistantName: assistant.name, timezone: tz, concurrency, smsEnabled, smsTemplate })
           }
-          className="btn-primary px-6 py-3"
+          className="btn btn-primary"
         >
           {busy ? "Starting…" : mode === "start" ? "▶ Start calling" : "▶ Start retry round"}
         </button>
         {!open && tz && (
-          <span className="text-sm text-red-600">
+          <span className="text-[0.8rem] text-bad">
             It&apos;s outside {CALLING_WINDOW_LABEL} in {tz.split("/").pop()?.replace(/_/g, " ")}. Try again during business hours.
           </span>
         )}
