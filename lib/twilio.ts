@@ -1,3 +1,5 @@
+import { startOfDayIn } from "./time";
+
 // Twilio SMS. Dedup and the daily cap are computed from Twilio's own message log, so they
 // also count texts sent by the Apps Script sheet engine from the same number.
 
@@ -25,9 +27,18 @@ export function twilioConfigured(): boolean {
   return Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_FROM_NUMBER && authPair());
 }
 
-type TwilioMessage = { sid: string; from: string; to: string; body: string; date_sent: string | null; date_created: string; direction: string };
+export type TwilioMessage = {
+  sid: string;
+  from: string;
+  to: string;
+  body: string;
+  status: string;
+  date_sent: string | null;
+  date_created: string;
+  direction: string;
+};
 
-async function listMessages(params: Record<string, string>, maxPages = 5): Promise<TwilioMessage[]> {
+export async function listMessages(params: Record<string, string>, maxPages = 5): Promise<TwilioMessage[]> {
   const { sid, auth } = creds();
   const out: TwilioMessage[] = [];
   let url: string | null =
@@ -46,10 +57,19 @@ function utcDate(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
+// Same day boundary as the sheet engine (its script timezone is Europe/Rome).
+export const SMS_DAY_TZ = "Europe/Rome";
+
+export function fromNumber(): string {
+  return creds().from;
+}
+
+/** Texts sent from our number since Rome midnight (app + sheet + manual replies). */
 export async function sentTodayCount(): Promise<number> {
   const { from } = creds();
-  const msgs = await listMessages({ From: from, "DateSent>": utcDate(new Date()) });
-  return msgs.length;
+  const since = startOfDayIn(SMS_DAY_TZ);
+  const msgs = await listMessages({ From: from, "DateSent>": utcDate(since) }, 10);
+  return msgs.filter((m) => new Date(m.date_sent ?? m.date_created) >= since).length;
 }
 
 export async function textedRecently(to: string): Promise<boolean> {

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import Shell from "@/components/shell";
 import StatusBadge from "@/components/status-badge";
+import SmsTracker from "@/components/sms-tracker";
+import { smsStats, type SmsStats } from "@/lib/sms-stats";
 import { currentUserEmail } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { spokenDate } from "@/lib/time";
@@ -30,8 +32,16 @@ async function CampaignList() {
     from campaigns c left join leads l on l.campaign_id = c.id
     group by c.id order by c.created_at desc limit 200`) as Row[];
 
+  let stats: SmsStats | null = null;
+  try {
+    stats = await smsStats();
+  } catch (e) {
+    console.error("smsStats", e);
+  }
+
   return (
     <>
+      {stats && <SmsTracker stats={stats} />}
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-serif text-[#12100e]">Campaigns</h2>
         <Link
