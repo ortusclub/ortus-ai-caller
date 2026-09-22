@@ -56,3 +56,8 @@ export function checkPhone(raw: unknown): PhoneCheck {
   if (noReply) return { ok: true, e164, warning: `${noReply}: SMS arrives but can't be replied to` };
   return { ok: true, e164 };
 }
+
+/** Country name if the Twilio number can't text this E.164 number (Overview tab, red rows). */
+export function smsBlockedCountry(e164: string): string | null {
+  return prefixMatch(e164.replace(/\D/g, ""), SMS_BLOCKED);
+}

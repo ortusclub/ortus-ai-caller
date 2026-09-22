@@ -19,7 +19,7 @@ to follow up on the invitation. Voicemail / No Answer leads get an automatic SMS
 
 - Calls only Mon–Fri 8:00–21:00 in the chosen timezone
 - $100/day Vapi budget, measured across the whole Vapi account (so it includes the sheet engine)
-- 480 SMS/day and no repeat SMS to a number within 2 days, measured from Twilio's own log
+- 500 SMS/day and no repeat SMS to a number within 2 days, measured from Twilio's own log
   (so it also includes texts the sheet sends)
 - 250 calls per run; max 5 concurrent calls
 - Account/config errors (bad key, Vapi 402/429/5xx) pause the campaign instead of failing leads

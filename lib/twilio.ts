@@ -3,7 +3,7 @@ import { startOfDayIn } from "./time";
 // Twilio SMS. Dedup and the daily cap are computed from Twilio's own message log, so they
 // also count texts sent by the Apps Script sheet engine from the same number.
 
-export const DAILY_SMS_LIMIT = 480; // Twilio's real cap is 500; same safety margin as the sheet
+export const DAILY_SMS_LIMIT = 500; // matches Twilio's real daily cap (the sheet stops at 480)
 export const SMS_GAP_DAYS = 2; // don't text the same number if we texted it today or yesterday
 
 // Auth: either an API key (TWILIO_API_KEY_SID "SK…" + TWILIO_API_KEY_SECRET, preferred) or the

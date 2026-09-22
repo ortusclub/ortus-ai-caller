@@ -180,7 +180,7 @@ export default function LaunchPanel({
               ))}
             </div>
             <p className="text-xs text-gray-400 mt-1">
-              Skipped automatically if the number was texted in the last 2 days or the 480/day limit is reached.
+              Skipped automatically if the number was texted in the last 2 days or the 500/day limit is reached.
             </p>
           </div>
         )}

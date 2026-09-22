@@ -9,6 +9,7 @@ import {
   leadQuality,
   renderTemplate,
 } from "./status";
+import { smsBlockedCountry } from "./phone";
 import { DAILY_SMS_LIMIT, SMS_GAP_DAYS, sendSms, sentTodayCount, textedRecently, twilioConfigured } from "./twilio";
 
 export const DAILY_BUDGET_USD = Number(process.env.DAILY_BUDGET_USD || 100);
@@ -260,6 +261,8 @@ async function sendFollowupSms(lead: Lead) {
     host_name: c.gd_name,
   });
   if (!twilioConfigured()) return set("❌ SMS not configured", body);
+  const blocked = smsBlockedCountry(lead.phone);
+  if (blocked) return set(`⏭️ Skipped (SMS not supported in ${blocked})`, body);
   try {
     if (await textedRecently(lead.phone)) return set(`🔁 Already texted (${SMS_GAP_DAYS}d)`, body);
     if ((await sentTodayCount()) >= DAILY_SMS_LIMIT) return set("⏭️ Skipped (daily SMS limit reached)", body);
