@@ -1,6 +1,6 @@
 import { sql, getCampaign, kvGet, kvSet, type Campaign, type Lead } from "./db";
 import { createCall, getCall, spendSince } from "./vapi";
-import { isWithinCallingWindow, spokenDate, startOfDayIn } from "./time";
+import { isWithinCallingWindow, spokenDate, spokenTime, startOfDayIn } from "./time";
 import {
   determineStatus,
   extractEmailFromTranscript,
@@ -59,7 +59,7 @@ function variablesFor(c: Campaign, lead: Lead): Record<string, string> {
     event_city: c.event_city,
     event_area: c.event_city,
     event_venue: c.event_venue,
-    event_time: "",
+    event_time: c.event_time ? spokenTime(c.event_time) : "",
     event_format: c.event_format,
     event_context: c.event_context,
     target_audience: c.target_audience,

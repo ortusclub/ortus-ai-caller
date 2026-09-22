@@ -25,6 +25,7 @@ type Body = {
   eventVenue: string;
   eventCity: string;
   eventDate: string;
+  eventTime: string;
   eventFormat: string;
   gdName: string;
   gdEmail: string;
@@ -35,7 +36,7 @@ type Body = {
 };
 
 const required: (keyof Body)[] = [
-  "name", "eventName", "eventVenue", "eventCity", "eventDate", "eventFormat", "gdName", "gdEmail", "gdPronouns",
+  "name", "eventName", "eventVenue", "eventCity", "eventDate", "eventTime", "eventFormat", "gdName", "gdEmail", "gdPronouns",
   "targetAudience", "eventContext",
 ];
 
@@ -53,6 +54,8 @@ export async function POST(req: Request) {
   if (missing.length) return NextResponse.json({ error: `Missing: ${missing.join(", ")}` }, { status: 400 });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(body.eventDate))
     return NextResponse.json({ error: "Event date must be yyyy-mm-dd" }, { status: 400 });
+  if (!/^\d{2}:\d{2}$/.test(body.eventTime))
+    return NextResponse.json({ error: "Event time must be HH:MM" }, { status: 400 });
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.gdEmail))
     return NextResponse.json({ error: "GD email is not valid" }, { status: 400 });
   if (!PRONOUNS.includes(body.gdPronouns))
@@ -80,9 +83,9 @@ export async function POST(req: Request) {
 
   const t = (s: string) => String(s ?? "").trim();
   const [campaign] = await sql`
-    insert into campaigns (name, event_name, event_venue, event_city, event_date, event_format, gd_name, gd_email,
+    insert into campaigns (name, event_name, event_venue, event_city, event_date, event_time, event_format, gd_name, gd_email,
                            gd_pronouns, target_audience, event_context, created_by)
-    values (${t(body.name)}, ${t(body.eventName)}, ${t(body.eventVenue)}, ${t(body.eventCity)}, ${body.eventDate},
+    values (${t(body.name)}, ${t(body.eventName)}, ${t(body.eventVenue)}, ${t(body.eventCity)}, ${body.eventDate}, ${body.eventTime},
             ${t(body.eventFormat)}, ${t(body.gdName)}, ${t(body.gdEmail).toLowerCase()}, ${body.gdPronouns}, ${t(body.targetAudience)},
             ${t(body.eventContext)}, ${email})
     returning id`;

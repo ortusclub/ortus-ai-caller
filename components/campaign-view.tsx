@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import StatusBadge, { LeadStatus } from "./status-badge";
 import LaunchPanel from "./launch-panel";
 import type { Campaign, Lead } from "@/lib/db";
-import { spokenDate } from "@/lib/time";
+import { spokenDate, spokenTime } from "@/lib/time";
 
 type Data = { campaign: Campaign; leads: Lead[]; budget: { spend: number | null; limit: number } };
 
@@ -107,6 +107,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
           </div>
           <p className="text-sm text-gray-600 mt-1">
             <b>{c.event_name}</b> · {c.event_format} · {c.event_venue}, {c.event_city} · {spokenDate(c.event_date)}
+            {c.event_time && ` · ${spokenTime(c.event_time)}`}
           </p>
           <p className="text-xs text-gray-500 mt-0.5">
             GD {c.gd_name} ({c.gd_pronouns}, {c.gd_email}) · audience: {c.target_audience} · created by {c.created_by}

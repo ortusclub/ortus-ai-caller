@@ -1,6 +1,7 @@
 import Papa from "papaparse";
 import { currentUserEmail } from "@/lib/auth";
 import { getCampaign, sql, type Lead } from "@/lib/db";
+import { spokenTime } from "@/lib/time";
 
 // Same columns, names and order as a campaign tab in the "Simple Automated Calling" sheet,
 // so an export can be pasted straight into a sheet tab.
@@ -69,7 +70,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]/
       host_name: c.gd_name,
       host_first_name: gdFirst,
       host_pronouns: c.gd_pronouns,
-      event_time: "",
+      event_time: c.event_time ? spokenTime(c.event_time) : "",
       event_format: c.event_format,
       target_audience: c.target_audience,
       event_area: c.event_city,

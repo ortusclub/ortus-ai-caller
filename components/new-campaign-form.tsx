@@ -76,6 +76,7 @@ export default function NewCampaignForm({
     eventVenue: "",
     eventCity: "",
     eventDate: "",
+    eventTime: "",
     eventFormat: "",
     gdName: defaultGdName,
     gdEmail: defaultGdEmail,
@@ -208,6 +209,9 @@ export default function NewCampaignForm({
           </Field>
           <Field label="Event Date">
             <input type="date" className={input} value={f.eventDate} onChange={set("eventDate")} required />
+          </Field>
+          <Field label="Event Time" hint="Local time at the event, e.g. 6:00 PM">
+            <input type="time" className={input} value={f.eventTime} onChange={set("eventTime")} required />
           </Field>
           <Field label="Event Format">
             <input

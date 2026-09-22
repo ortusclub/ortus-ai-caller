@@ -97,3 +97,6 @@ create table if not exists kv (
 alter table campaigns add column if not exists gd_pronouns text not null default 'They/Them';
 alter table leads add column if not exists record_id text not null default '';
 alter table leads add column if not exists email_verification text not null default '';
+
+-- 2026-09-22: event time (HH:MM, 24h, local to the event) -> event_time
+alter table campaigns add column if not exists event_time text not null default '';

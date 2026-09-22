@@ -68,3 +68,11 @@ export function startOfDayIn(tz: string, at: Date = new Date()): Date {
   const offsetMs = wallAsUtc - Math.floor(at.getTime() / 1000) * 1000;
   return new Date(Date.UTC(p.year, p.month - 1, p.day) - offsetMs);
 }
+
+/** "18:00" -> "6:00 PM" (what the assistant reads out; same format as the sheet engine). */
+export function spokenTime(hhmm: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return hhmm;
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
+}
