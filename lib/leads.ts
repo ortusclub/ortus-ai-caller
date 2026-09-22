@@ -1,0 +1,45 @@
+import { sql } from "./db";
+import { checkPhone } from "./phone";
+
+export type IncomingLead = {
+  firstName?: unknown;
+  phone?: unknown;
+  email?: unknown;
+  recordId?: unknown;
+  emailVerification?: unknown;
+};
+
+export type CleanLead = { firstName: string; phone: string; email: string; recordId: string; emailVerification: string };
+
+export const MAX_LEADS = 5000;
+
+/** Server-side re-validation of uploaded leads: valid E.164 phones only, duplicates dropped. */
+export function cleanLeads(input: IncomingLead[]): CleanLead[] {
+  const seen = new Set<string>();
+  const out: CleanLead[] = [];
+  for (const l of input) {
+    const p = checkPhone(l.phone);
+    if (!p.ok || seen.has(p.e164)) continue;
+    seen.add(p.e164);
+    out.push({
+      firstName: String(l.firstName ?? "").trim(),
+      phone: p.e164,
+      email: String(l.email ?? "").trim(),
+      recordId: String(l.recordId ?? "").trim(),
+      emailVerification: String(l.emailVerification ?? "").trim(),
+    });
+  }
+  return out;
+}
+
+/** INSERT query for a campaign's leads (positions 1..n). Returned unexecuted so it can join a transaction. */
+export function insertLeadsQuery(campaignId: string, leads: CleanLead[], onlyIfDraft = false) {
+  return sql`
+    insert into leads (campaign_id, position, first_name, phone, email, record_id, email_verification)
+    select ${campaignId}::uuid, pos, fn, ph, em, rid, ev
+    from unnest(${leads.map((_, i) => i + 1)}::int[], ${leads.map((l) => l.firstName)}::text[],
+                ${leads.map((l) => l.phone)}::text[], ${leads.map((l) => l.email)}::text[],
+                ${leads.map((l) => l.recordId)}::text[], ${leads.map((l) => l.emailVerification)}::text[])
+      as u(pos, fn, ph, em, rid, ev)
+    where not ${onlyIfDraft} or exists (select 1 from campaigns where id = ${campaignId} and status = 'draft')`;
+}

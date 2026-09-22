@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import StatusBadge, { LeadStatus } from "./status-badge";
 import LaunchPanel from "./launch-panel";
+import CsvUpload, { type UploadLead } from "./csv-upload";
 import type { Campaign, Lead } from "@/lib/db";
 import { spokenDate, spokenTime } from "@/lib/time";
 
@@ -35,6 +36,10 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
   const [actionError, setActionError] = useState("");
   const [filter, setFilter] = useState<string>("All");
   const [open, setOpen] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  const [newLeads, setNewLeads] = useState<UploadLead[]>([]);
+  const [replaceBusy, setReplaceBusy] = useState(false);
+  const [replaceError, setReplaceError] = useState("");
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/campaigns/${id}`, { cache: "no-store" });
@@ -77,6 +82,29 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
       setActionError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy("");
+    }
+  }
+
+  async function replaceLeads() {
+    if (!newLeads.length) return;
+    if (!confirm(`Replace this campaign's ${data?.leads.length ?? 0} leads with ${newLeads.length} from the new CSV?`)) return;
+    setReplaceBusy(true);
+    setReplaceError("");
+    try {
+      const res = await fetch(`/api/campaigns/${id}/leads`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leads: newLeads }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "Could not replace the leads");
+      setReplacing(false);
+      setNewLeads([]);
+      await load();
+    } catch (e) {
+      setReplaceError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setReplaceBusy(false);
     }
   }
 
@@ -126,6 +154,11 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
                 className="btn btn-danger btn-sm"
               >
                 Stop
+              </button>
+            )}
+            {c.status === "draft" && !replacing && (
+              <button onClick={() => setReplacing(true)} className="btn btn-secondary btn-sm">
+                Replace CSV
               </button>
             )}
             <a href={`/api/campaigns/${id}/export`} className="btn btn-secondary btn-sm">
@@ -192,8 +225,37 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
         </p>
       )}
 
+      {/* Replace the lead list (draft only) */}
+      {c.status === "draft" && replacing && (
+        <section className="card px-[26px] py-[22px]">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 mb-5">
+            <h3 className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">Replace CSV</h3>
+            <span className="label" style={{ letterSpacing: "0.14em" }}>
+              Currently {leads.length} leads · only possible before calling starts
+            </span>
+          </div>
+          <CsvUpload onChange={setNewLeads} />
+          {replaceError && <p className="mt-3 text-[0.85rem] text-bad">{replaceError}</p>}
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button onClick={replaceLeads} disabled={!newLeads.length || replaceBusy} className="btn btn-primary">
+              {replaceBusy ? "Replacing…" : `Replace with ${newLeads.length || ""} leads`.replace("  ", " ")}
+            </button>
+            <button
+              onClick={() => {
+                setReplacing(false);
+                setNewLeads([]);
+                setReplaceError("");
+              }}
+              className="btn btn-secondary"
+            >
+              Cancel
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Launch */}
-      {c.status === "draft" && (
+      {c.status === "draft" && !replacing && (
         <LaunchPanel
           mode="start"
           count={leads.length}
