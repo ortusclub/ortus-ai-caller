@@ -178,7 +178,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
       {actionError && <p className="text-[0.85rem] text-bad">{actionError}</p>}
 
       {/* Stats strip */}
-      <div className="flex flex-wrap border-y border-hairline w-fit max-w-full">
+      <div className="card grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 overflow-hidden">
         <Stat label="Leads" value={leads.length} />
         {counts.groups.map((g) => (
           <Stat key={g.label} label={g.label === "Spoke to Human" ? "Spoke" : g.label} value={g.n} tone={g.n ? g.tone : undefined} />
@@ -259,9 +259,9 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
-    <div className="px-4 py-2 border-r border-hairline last:border-r-0">
-      <div className="text-[0.52rem] uppercase tracking-[0.2em] text-gray whitespace-nowrap">{label}</div>
-      <div className="display text-[1.35rem] mt-0.5" style={tone ? { color: tone } : undefined}>
+    <div className="px-4 py-3 border-r border-b lg:border-b-0 border-hairline-soft last:border-r-0">
+      <div className="text-[0.52rem] uppercase tracking-[0.18em] text-gray whitespace-nowrap truncate">{label}</div>
+      <div className="display text-[1.6rem] mt-1" style={tone ? { color: tone } : undefined}>
         {value}
       </div>
     </div>
