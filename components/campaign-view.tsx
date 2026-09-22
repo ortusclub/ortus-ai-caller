@@ -178,10 +178,10 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
       {actionError && <p className="text-[0.85rem] text-bad">{actionError}</p>}
 
       {/* Stats strip */}
-      <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 border-y border-hairline">
+      <div className="flex flex-wrap border-y border-hairline w-fit max-w-full">
         <Stat label="Leads" value={leads.length} />
         {counts.groups.map((g) => (
-          <Stat key={g.label} label={g.label} value={g.n} tone={g.n ? g.tone : undefined} />
+          <Stat key={g.label} label={g.label === "Spoke to Human" ? "Spoke" : g.label} value={g.n} tone={g.n ? g.tone : undefined} />
         ))}
         <Stat label="SMS sent" value={counts.sms} />
         <Stat label="Replies" value={counts.replies} tone={counts.replies ? "var(--gold)" : undefined} />
@@ -259,9 +259,9 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
-    <div className="px-4 py-4 border-r border-hairline last:border-r-0">
-      <div className="text-[0.56rem] uppercase tracking-[0.2em] text-gray whitespace-nowrap">{label}</div>
-      <div className="display text-[2rem] mt-1" style={tone ? { color: tone } : undefined}>
+    <div className="px-4 py-2 border-r border-hairline last:border-r-0">
+      <div className="text-[0.52rem] uppercase tracking-[0.2em] text-gray whitespace-nowrap">{label}</div>
+      <div className="display text-[1.35rem] mt-0.5" style={tone ? { color: tone } : undefined}>
         {value}
       </div>
     </div>
