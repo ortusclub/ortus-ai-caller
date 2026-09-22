@@ -8,8 +8,8 @@ export default async function NewCampaign() {
   return (
     <Shell>
       <header className="border-b border-hairline pb-[18px] mb-[22px]">
-        <Link href="/" className="label hover:text-ink">
-          ← Campaigns
+        <Link href="/" className="btn btn-secondary btn-sm !border-ink mb-4">
+          ← Back to campaigns
         </Link>
         <h1 className="display text-[3.2rem] md:text-[4.2rem] mt-1">New campaign</h1>
       </header>
