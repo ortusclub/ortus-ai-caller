@@ -65,13 +65,13 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
             {[
               ["Remaining", String(remaining)],
               ["Used", `${pct}%`],
-            ].map(([k, v]) => (
-              <div key={k} className="pt-3 pr-3 border-r border-hairline">
+            ].map(([k, v], i) => (
+              <div key={k} className={`pt-3 pr-3 border-r border-hairline ${i > 0 ? "pl-4" : ""}`}>
                 <dt className="label">{k}</dt>
                 <dd className="display text-[1.5rem] mt-1">{v}</dd>
               </div>
             ))}
-            <div className="pt-3 pl-3">
+            <div className="pt-3 pl-4">
               <dt className="label">Status</dt>
               <dd className="mt-2 flex items-center gap-1.5 text-[0.8rem] font-medium">
                 <span style={{ color: status.color }} aria-hidden>
