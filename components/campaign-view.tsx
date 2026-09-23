@@ -122,7 +122,12 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
   if (loadError) return <p className="mt-6 text-bad">{loadError}</p>;
   if (!data) return <p className="mt-6 label">Loading…</p>;
   const { campaign: c, leads, budget } = data;
-  const visible = filter === "All" ? leads : leads.filter((l) => OUTCOME_GROUPS.find((g) => g.label === filter)!.match(l.status));
+  const visible =
+    filter === "All"
+      ? leads
+      : filter === "Replied"
+        ? leads.filter((l) => Boolean(l.last_reply))
+        : leads.filter((l) => OUTCOME_GROUPS.find((g) => g.label === filter)!.match(l.status));
 
   return (
     <div className="space-y-8">
@@ -280,9 +285,12 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
       <section className="pt-6 border-t" style={{ borderColor: "rgba(247,190,104,0.35)" }}>
         <h2 className="display text-[2.4rem] mb-4">Leads</h2>
         <div className="flex flex-wrap gap-2 mb-4">
-          {["All", ...OUTCOME_GROUPS.map((g) => g.label)].map((label) => (
+          {["All", "Replied", ...OUTCOME_GROUPS.map((g) => g.label)].map((label) => (
             <button key={label} onClick={() => setFilter(label)} className={`chip ${filter === label ? "chip-active" : ""}`}>
               {label}
+              {label === "Replied" && counts.replies > 0 && (
+                <span className="tabular-nums opacity-70">{counts.replies}</span>
+              )}
             </button>
           ))}
         </div>
