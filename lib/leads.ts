@@ -1,5 +1,5 @@
 import { sql } from "./db";
-import { checkPhone } from "./phone";
+import { checkPhone, cleanEmail } from "./phone";
 
 export type IncomingLead = {
   firstName?: unknown;
@@ -24,7 +24,7 @@ export function cleanLeads(input: IncomingLead[]): CleanLead[] {
     out.push({
       firstName: String(l.firstName ?? "").trim(),
       phone: p.e164,
-      email: String(l.email ?? "").trim(),
+      email: cleanEmail(l.email).email,
       recordId: String(l.recordId ?? "").trim(),
       emailVerification: String(l.emailVerification ?? "").trim(),
     });

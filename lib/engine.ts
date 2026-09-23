@@ -153,10 +153,19 @@ export async function dispatch(campaignId: string): Promise<void> {
         placed++;
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
+        const remaining = claimed.slice(claimed.indexOf(lead)).map((l) => l.id);
+        if (/concurrency limit/i.test(msg)) {
+          // Vapi account is at its simultaneous-call limit (shared with the sheet engine).
+          // Temporary: put the leads back and let the next cron tick try again.
+          await sql`update leads set status = 'Queued', started_at = null, call_attempt = call_attempt - 1, updated_at = now()
+                    where id = any(${remaining}::uuid[]) and call_id is null`;
+          await setNote(c.id, "Waiting: Vapi concurrency limit (shared with the sheet) — retrying every minute");
+          return;
+        }
         if (/not configured|Vapi 40[13]|Vapi 402|Vapi 429|Vapi 5\d\d/.test(msg)) {
           // Account/config problem, not this lead's fault: put the claimed leads back and pause.
           await sql`update leads set status = 'Queued', started_at = null, call_attempt = call_attempt - 1, updated_at = now()
-                    where id = any(${claimed.slice(claimed.indexOf(lead)).map((l) => l.id)}::uuid[]) and call_id is null`;
+                    where id = any(${remaining}::uuid[]) and call_id is null`;
           await sql`update campaigns set status = 'paused', status_note = ${"Paused — " + msg.slice(0, 300)} where id = ${c.id}`;
           halted = true;
           break;

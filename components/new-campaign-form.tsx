@@ -6,13 +6,14 @@ import CsvUpload, { type UploadLead } from "./csv-upload";
 import { PRONOUNS } from "@/lib/options";
 
 const EVENT_FORMATS = [
-  "In-person Roundtable",
-  "Dinner Discussion",
-  "Dinner Roundtable",
   "Virtual Roundtable",
-  "In-person Masterclass",
+  "Virtual Masterclass",
+  "Breakfast Roundtable",
+  "Lunch Roundtable",
+  "Dinner Roundtable",
+  "Breakfast Masterclass",
   "Lunch Masterclass",
-  "Masterclass",
+  "Dinner Masterclass",
 ];
 
 function Field({
@@ -119,19 +120,16 @@ export default function NewCampaignForm({
             <input type="time" className={input} value={f.eventTime} onChange={set("eventTime")} required />
           </Field>
           <Field label="Event Format">
-            <input
-              className={input}
-              list="event-formats"
-              placeholder="Pick or type"
-              value={f.eventFormat}
-              onChange={set("eventFormat")}
-              required
-            />
-            <datalist id="event-formats">
+            <select className={input} value={f.eventFormat} onChange={set("eventFormat")} required>
+              <option value="" disabled>
+                Select…
+              </option>
               {EVENT_FORMATS.map((x) => (
-                <option key={x} value={x} />
+                <option key={x} value={x}>
+                  {x}
+                </option>
               ))}
-            </datalist>
+            </select>
           </Field>
           <Field label="Target Audience" hint="e.g. Leaders in Tech, CFOs in Financial Services">
             <input className={input} value={f.targetAudience} onChange={set("targetAudience")} required />

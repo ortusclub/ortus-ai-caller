@@ -61,3 +61,16 @@ export function checkPhone(raw: unknown): PhoneCheck {
 export function smsBlockedCountry(e164: string): string | null {
   return prefixMatch(e164.replace(/\D/g, ""), SMS_BLOCKED);
 }
+
+// Enrichment placeholders, not real inboxes (LinkedIn / Apollo). Blank them instead of
+// passing them to Alex or writing them to the export.
+const PLACEHOLDER_EMAIL_DOMAINS = ["linkedmembership.id", "apollo.id"];
+
+export function cleanEmail(raw: unknown): { email: string; removed?: string } {
+  const email = String(raw ?? "").trim();
+  const domain = email.split("@")[1]?.toLowerCase() ?? "";
+  if (PLACEHOLDER_EMAIL_DOMAINS.some((d) => domain === d || domain.endsWith("." + d))) {
+    return { email: "", removed: `@${domain}` };
+  }
+  return { email };
+}

@@ -144,7 +144,7 @@ export default function LaunchPanel({
           <p className="text-[0.72rem] text-gray mt-1.5">Use the leads&apos; timezone. Calls only go out {CALLING_WINDOW_LABEL}.</p>
         </div>
         <div>
-          <label className="label">Calls at once</label>
+          <label className="label">Calls at once (max 5)</label>
           <input
             type="number"
             min={1}
@@ -153,6 +153,9 @@ export default function LaunchPanel({
             onChange={(e) => setConcurrency(Math.max(1, Math.min(5, Number(e.target.value) || 1)))}
             className="field"
           />
+          <p className="text-[0.72rem] text-gray mt-1.5">
+            How many leads Alex phones at the same time — not the total number of calls.
+          </p>
         </div>
       </div>
 

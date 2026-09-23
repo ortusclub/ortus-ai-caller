@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { checkPhone } from "@/lib/phone";
+import { checkPhone, cleanEmail } from "@/lib/phone";
 
 // Shared by the New campaign form and "Replace CSV" on draft campaigns.
 
@@ -30,6 +30,7 @@ type ParsedLead = Omit<UploadLead, "phone"> & {
   e164?: string;
   error?: string;
   warning?: string;
+  emailRemoved?: string;
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -53,7 +54,12 @@ export default function CsvUpload({ onChange }: { onChange: (leads: UploadLead[]
 
   const stats = useMemo(() => {
     const valid = leads.filter((l) => !l.error);
-    return { valid: valid.length, invalid: leads.length - valid.length, warned: valid.filter((l) => l.warning).length };
+    return {
+      valid: valid.length,
+      invalid: leads.length - valid.length,
+      warned: valid.filter((l) => l.warning).length,
+      emailsRemoved: valid.filter((l) => l.emailRemoved).length,
+    };
   }, [leads]);
 
   function apply(parsed: ParsedLead[]) {
@@ -107,10 +113,13 @@ export default function CsvUpload({ onChange }: { onChange: (leads: UploadLead[]
             row: i + 2,
             firstName: String(r[hName!] ?? "").trim(),
             phone: String(r[hPhone!] ?? "").trim(),
-            email: String(r[hEmail!] ?? "").trim(),
+            email: "",
             recordId: hRecord ? String(r[hRecord] ?? "").trim() : "",
             emailVerification: hVerify ? String(r[hVerify] ?? "").trim() : "",
           };
+          const em = cleanEmail(r[hEmail!]);
+          lead.email = em.email;
+          if (em.removed) lead.emailRemoved = em.removed;
           const p = checkPhone(lead.phone);
           if (!p.ok) return { ...lead, error: p.error };
           if (seen.has(p.e164)) return { ...lead, error: "Duplicate phone" };
@@ -170,6 +179,11 @@ export default function CsvUpload({ onChange }: { onChange: (leads: UploadLead[]
                 {stats.invalid} skipped
               </span>
             )}
+            {stats.emailsRemoved > 0 && (
+              <span className="tag" style={{ color: "var(--gray)" }}>
+                {stats.emailsRemoved} placeholder emails removed
+              </span>
+            )}
             {stats.warned > 0 && (
               <span className="tag" style={{ color: "var(--warn)" }}>
                 {stats.warned} can be called but not texted
@@ -193,7 +207,10 @@ export default function CsvUpload({ onChange }: { onChange: (leads: UploadLead[]
                     <td className="!py-2 text-gray">{l.row}</td>
                     <td className="!py-2">{l.firstName || <span className="text-gray">—</span>}</td>
                     <td className="!py-2 tabular-nums">{l.e164 ?? l.phone}</td>
-                    <td className="!py-2">{l.email}</td>
+                    <td className="!py-2">
+                      {l.email ||
+                        (l.emailRemoved && <span className="text-gray line-through">{l.emailRemoved}</span>)}
+                    </td>
                     <td className="!py-2 text-[0.75rem]">
                       {l.error ? (
                         <span className="text-bad">{l.error}</span>
