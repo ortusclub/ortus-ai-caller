@@ -36,6 +36,7 @@ to follow up on the invitation. Voicemail / No Answer leads get an automatic SMS
 | `VAPI_WEBHOOK_SECRET` | Shared secret on the webhook URL/header |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_FROM_NUMBER` + either `TWILIO_API_KEY_SID`/`TWILIO_API_KEY_SECRET` (preferred) or `TWILIO_AUTH_TOKEN` | Follow-up SMS |
 | `CRON_SECRET` | Vercel Cron auth |
+| `MAILER_URL`, `MAILER_SECRET` | Apps Script mail relay (~/Documents/ai-caller-mailer.gs) for reply notifications |
 | `DAILY_BUDGET_USD` | Optional, default 100 |
 
 ## Development

@@ -10,6 +10,7 @@ import {
   renderTemplate,
 } from "./status";
 import { smsBlockedCountry } from "./phone";
+import { mailerConfigured, sendMail } from "./mail";
 import { DAILY_SMS_LIMIT, SMS_GAP_DAYS, sendSms, sentTodayCount, textedRecently, twilioConfigured } from "./twilio";
 
 export const DAILY_BUDGET_USD = Number(process.env.DAILY_BUDGET_USD || 100);
@@ -327,6 +328,53 @@ export async function reconcileStaleCalls(): Promise<number> {
 }
 
 // ---------------------------------------------------------------------------
+// Reply notification to the GD
+// ---------------------------------------------------------------------------
+
+async function notifyReply(leadId: string, phone: string, message: string) {
+  if (!mailerConfigured()) return;
+  const rows = (await sql`
+    select l.first_name, l.email as lead_email, l.status, l.position,
+           c.id as campaign_id, c.name, c.event_name, c.gd_name, c.gd_email
+    from leads l join campaigns c on c.id = l.campaign_id where l.id = ${leadId}`) as {
+    first_name: string;
+    lead_email: string;
+    status: string;
+    position: number;
+    campaign_id: string;
+    name: string;
+    event_name: string;
+    gd_name: string;
+    gd_email: string;
+  }[];
+  const r = rows[0];
+  if (!r?.gd_email) return;
+  const link = `${(process.env.APP_URL || "").replace(/\/$/, "")}/campaigns/${r.campaign_id}`;
+  const who = r.first_name || phone;
+  const lines = [
+    `${who} replied to the follow-up text for ${r.event_name}.`,
+    "",
+    `"${message}"`,
+    "",
+    `From:      ${phone}`,
+    r.lead_email ? `Email:     ${r.lead_email}` : "",
+    `Call:      ${r.status}`,
+    `Campaign:  ${r.name} (lead #${r.position})`,
+    "",
+    link ? `Open the campaign: ${link}` : "",
+    "",
+    "Replies come back to +1 224 231 6740, not to this email.",
+  ]
+    .filter((l) => l !== "")
+    .join("\n");
+  await sendMail({
+    to: r.gd_email,
+    subject: `Reply from ${who} — ${r.event_name}`,
+    body: lines,
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Inbound SMS replies (polled from Twilio; the number's webhook still points at the sheet)
 // ---------------------------------------------------------------------------
 
@@ -351,6 +399,7 @@ export async function pollInboundReplies(): Promise<number> {
       await sql`update leads set last_reply = ${m.body}, last_reply_at = ${at.toISOString()}, updated_at = now()
                 where phone = ${m.from}`;
       stored++;
+      await notifyReply(lead.id, m.from, m.body);
     }
   }
   await kvSet("inbound_poll_since", newest.toISOString());
