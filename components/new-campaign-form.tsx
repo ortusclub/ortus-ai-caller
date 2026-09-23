@@ -120,16 +120,19 @@ export default function NewCampaignForm({
             <input type="time" className={input} value={f.eventTime} onChange={set("eventTime")} required />
           </Field>
           <Field label="Event Format">
-            <select className={input} value={f.eventFormat} onChange={set("eventFormat")} required>
-              <option value="" disabled>
-                Select…
-              </option>
+            <input
+              className={input}
+              list="event-formats"
+              placeholder="Pick from the list or type your own"
+              value={f.eventFormat}
+              onChange={set("eventFormat")}
+              required
+            />
+            <datalist id="event-formats">
               {EVENT_FORMATS.map((x) => (
-                <option key={x} value={x}>
-                  {x}
-                </option>
+                <option key={x} value={x} />
               ))}
-            </select>
+            </datalist>
           </Field>
           <Field label="Target Audience" hint="e.g. Leaders in Tech, CFOs in Financial Services">
             <input className={input} value={f.targetAudience} onChange={set("targetAudience")} required />
