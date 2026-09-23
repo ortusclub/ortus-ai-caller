@@ -159,7 +159,14 @@ export async function dispatch(campaignId: string): Promise<void> {
           // Temporary: put the leads back and let the next cron tick try again.
           await sql`update leads set status = 'Queued', started_at = null, call_attempt = call_attempt - 1, updated_at = now()
                     where id = any(${remaining}::uuid[]) and call_id is null`;
-          await setNote(c.id, "Waiting: Vapi concurrency limit (shared with the sheet) — retrying every minute");
+          const [q] = (await sql`
+            select count(*)::int as queued, coalesce(min(position), 0)::int as next_pos
+            from leads where campaign_id = ${c.id} and status = 'Queued'`) as { queued: number; next_pos: number }[];
+          await setNote(
+            c.id,
+            `Waiting: too many calls running on the Vapi account — ${q.queued} lead${q.queued === 1 ? "" : "s"} still queued, ` +
+              `resuming at #${q.next_pos} — retrying every minute`,
+          );
           return;
         }
         if (/not configured|Vapi 40[13]|Vapi 402|Vapi 429|Vapi 5\d\d/.test(msg)) {
