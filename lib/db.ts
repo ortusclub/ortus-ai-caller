@@ -19,6 +19,8 @@ export type Campaign = {
   gd_email: string;
   gd_pronouns: string;
   target_audience: string;
+  expected_guests: string;
+  client_name: string;
   event_context: string;
   created_by: string;
   created_at: string;

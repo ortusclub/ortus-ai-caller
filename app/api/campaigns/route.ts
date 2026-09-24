@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { currentUserEmail } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { cleanLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
-import { PRONOUNS } from "@/lib/options";
+import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 
 export const maxDuration = 60;
 
@@ -31,13 +31,15 @@ type Body = {
   gdEmail: string;
   gdPronouns: string;
   targetAudience: string;
+  expectedGuests: string;
+  clientName: string;
   eventContext: string;
   leads: IncomingLead[];
 };
 
 const required: (keyof Body)[] = [
   "name", "eventName", "eventVenue", "eventCity", "eventDate", "eventTime", "eventFormat", "gdName", "gdEmail", "gdPronouns",
-  "targetAudience", "eventContext",
+  "targetAudience", "expectedGuests", "eventContext",
 ];
 
 export async function POST(req: Request) {
@@ -71,9 +73,9 @@ export async function POST(req: Request) {
   const t = (s: string) => String(s ?? "").trim();
   const [campaign] = await sql`
     insert into campaigns (name, event_name, event_venue, event_city, event_date, event_time, event_format, gd_name, gd_email,
-                           gd_pronouns, target_audience, event_context, created_by)
+                           gd_pronouns, target_audience, expected_guests, client_name, event_context, created_by)
     values (${t(body.name)}, ${t(body.eventName)}, ${t(body.eventVenue)}, ${t(body.eventCity)}, ${body.eventDate}, ${body.eventTime},
-            ${t(body.eventFormat)}, ${t(body.gdName)}, ${t(body.gdEmail).toLowerCase()}, ${body.gdPronouns}, ${t(body.targetAudience)},
+            ${t(body.eventFormat)}, ${t(body.gdName)}, ${t(body.gdEmail).toLowerCase()}, ${body.gdPronouns}, ${t(body.targetAudience)}, ${normalizeGuestRange(t(body.expectedGuests))}, ${t(body.clientName)},
             ${t(body.eventContext)}, ${email})
     returning id`;
 

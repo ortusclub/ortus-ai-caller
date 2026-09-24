@@ -12,7 +12,7 @@ const COLUMNS = [
   "Outcome", "Transcript", "call_attempt", "lead_quality", "Recording URL", "corrected_email",
   "auto_followup_status", "auto_followup_preview", "Started At", "Ended At", "scheduled_at", "scheduled_in_min",
   "voicemail_left_count", "Assistant", "Vapi number", "Vapi Caller ID", "batch_id", "campaign_status",
-  "next_round_at", "callback_flag", "callback_when", "lead_reply",
+  "next_round_at", "callback_flag", "callback_when", "lead_reply", "expected_guests", "client_name",
 ] as const;
 
 const VAPI_NUMBER_DISPLAY = "+1 617 600 0320";
@@ -100,6 +100,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]/
       callback_flag: l.callback_when ? "TRUE" : "",
       callback_when: l.callback_when,
       lead_reply: l.last_reply ? `💬 "${l.last_reply}"` : "",
+      expected_guests: c.expected_guests,
+      client_name: c.client_name,
     };
     return row;
   });

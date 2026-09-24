@@ -64,6 +64,8 @@ function variablesFor(c: Campaign, lead: Lead): Record<string, string> {
     event_format: c.event_format,
     event_context: c.event_context,
     target_audience: c.target_audience,
+    expected_guests: c.expected_guests,
+    client_name: c.client_name,
     caller_name: "Alex",
     host_name: c.gd_name,
     host_first_name: gdFirst,

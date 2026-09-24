@@ -201,6 +201,12 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
             </dd>
           </div>
           <div>
+            <dt className="label">Guests · Co-host</dt>
+            <dd className="mt-1">
+              {c.expected_guests || "—"} <span className="text-gray">· {c.client_name || "no co-host"}</span>
+            </dd>
+          </div>
+          <div>
             <dt className="label">Audience · Created by</dt>
             <dd className="mt-1">
               {c.target_audience} <span className="text-gray">· {c.created_by}</span>

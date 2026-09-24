@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import CsvUpload, { type UploadLead } from "./csv-upload";
-import { PRONOUNS } from "@/lib/options";
+import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 
 const EVENT_FORMATS = [
   "Virtual Roundtable",
@@ -19,16 +19,18 @@ const EVENT_FORMATS = [
 function Field({
   label,
   hint,
+  optional,
   children,
 }: {
   label: string;
   hint?: string;
+  optional?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div>
       <label className="label">
-        {label} <span className="text-gold">*</span>
+        {label} {optional ? <span className="text-gray">(optional)</span> : <span className="text-gold">*</span>}
       </label>
       {children}
       {hint && <p className="text-[0.72rem] text-gray mt-1.5">{hint}</p>}
@@ -58,6 +60,8 @@ export default function NewCampaignForm({
     gdEmail: defaultGdEmail,
     gdPronouns: "",
     targetAudience: "",
+    expectedGuests: "",
+    clientName: "",
     eventContext: "",
   });
   const [leads, setLeads] = useState<UploadLead[]>([]);
@@ -67,7 +71,8 @@ export default function NewCampaignForm({
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setF({ ...f, [k]: e.target.value });
 
-  const fieldsDone = Object.values(f).every((v) => v.trim());
+  // clientName (co-host) is the only optional field
+  const fieldsDone = Object.entries(f).every(([k, v]) => k === "clientName" || v.trim());
   const canSubmit = fieldsDone && leads.length > 0 && !saving;
 
   async function submit(e: React.FormEvent) {
@@ -136,6 +141,19 @@ export default function NewCampaignForm({
           </Field>
           <Field label="Target Audience" hint="e.g. Leaders in Tech, CFOs in Financial Services">
             <input className={input} value={f.targetAudience} onChange={set("targetAudience")} required />
+          </Field>
+          <Field label="Expected Guests" hint="A number or a range — “10-20” is read out as “10 to 20”">
+            <input
+              className={input}
+              value={f.expectedGuests}
+              onChange={set("expectedGuests")}
+              onBlur={() => setF((p) => ({ ...p, expectedGuests: normalizeGuestRange(p.expectedGuests) }))}
+              placeholder="e.g. 15, or 10-20"
+              required
+            />
+          </Field>
+          <Field label="Co-host" optional hint="The client hosting with Ortus — leave blank if there isn't one">
+            <input className={input} value={f.clientName} onChange={set("clientName")} placeholder="e.g. HPE" />
           </Field>
           <Field label="GD" hint="The person whose invite Alex follows up on">
             <input className={input} value={f.gdName} onChange={set("gdName")} required />
