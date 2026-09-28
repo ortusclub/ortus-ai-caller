@@ -37,10 +37,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
   const [actionError, setActionError] = useState("");
   const [filter, setFilter] = useState<string>("All");
   const [open, setOpen] = useState<string | null>(null);
-  const [replacing, setReplacing] = useState(false);
   const [newLeads, setNewLeads] = useState<UploadLead[]>([]);
-  const [replaceBusy, setReplaceBusy] = useState(false);
-  const [replaceError, setReplaceError] = useState("");
   const [editing, setEditing] = useState<CampaignValues | null>(null);
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState("");
@@ -89,31 +86,24 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
     }
   }
 
-  async function replaceLeads() {
-    if (!newLeads.length) return;
-    if (!confirm(`Replace this campaign's ${data?.leads.length ?? 0} leads with ${newLeads.length} from the new CSV?`)) return;
-    setReplaceBusy(true);
-    setReplaceError("");
-    try {
-      const res = await fetch(`/api/campaigns/${id}/leads`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ leads: newLeads }),
-      });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error || "Could not replace the leads");
-      setReplacing(false);
-      setNewLeads([]);
-      await load();
-    } catch (e) {
-      setReplaceError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setReplaceBusy(false);
-    }
+  /** Swap the lead list (draft only). Throws so saveDetails can report it. */
+  async function putLeads() {
+    const res = await fetch(`/api/campaigns/${id}/leads`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leads: newLeads }),
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error || "Could not replace the leads");
   }
 
   async function saveDetails() {
     if (!editing || !isComplete(editing)) return;
+    if (
+      newLeads.length &&
+      !confirm(`Replace this campaign's ${data?.leads.length ?? 0} leads with ${newLeads.length} from the new CSV?`)
+    )
+      return;
     setEditBusy(true);
     setEditError("");
     try {
@@ -124,7 +114,9 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Could not save the changes");
+      if (newLeads.length) await putLeads();
       setEditing(null);
+      setNewLeads([]);
       await load();
     } catch (e) {
       setEditError(e instanceof Error ? e.message : String(e));
@@ -189,11 +181,6 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
             {!editing && (
               <button onClick={() => setEditing(campaignToValues(c))} className="btn btn-secondary btn-sm">
                 Edit details
-              </button>
-            )}
-            {c.status === "draft" && !replacing && (
-              <button onClick={() => setReplacing(true)} className="btn btn-secondary btn-sm">
-                Replace CSV
               </button>
             )}
             <a href={`/api/campaigns/${id}/export`} className="btn btn-secondary btn-sm">
@@ -278,44 +265,29 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
             </span>
           </div>
           <CampaignFields values={editing} onChange={setEditing} />
+
+          {c.status === "draft" && (
+            <div className="mt-8 border-t border-hairline pt-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-3 mb-5">
+                <h4 className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">Lead list</h4>
+                <span className="label" style={{ letterSpacing: "0.14em" }}>
+                  {leads.length} uploaded · pick a CSV only if you want to replace them
+                </span>
+              </div>
+              <CsvUpload onChange={setNewLeads} />
+            </div>
+          )}
+
           {editError && <p className="mt-4 text-[0.85rem] text-bad">{editError}</p>}
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button onClick={saveDetails} disabled={!isComplete(editing) || editBusy} className="btn btn-primary">
-              {editBusy ? "Saving…" : "Save changes"}
+              {editBusy ? "Saving…" : newLeads.length ? `Save changes + replace ${newLeads.length} leads` : "Save changes"}
             </button>
             <button
               onClick={() => {
                 setEditing(null);
                 setEditError("");
-              }}
-              className="btn btn-secondary"
-            >
-              Cancel
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* Replace the lead list (draft only) */}
-      {c.status === "draft" && replacing && (
-        <section className="card px-[26px] py-[22px]">
-          <div className="flex flex-wrap items-baseline justify-between gap-3 mb-5">
-            <h3 className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">Replace CSV</h3>
-            <span className="label" style={{ letterSpacing: "0.14em" }}>
-              Currently {leads.length} leads · only possible before calling starts
-            </span>
-          </div>
-          <CsvUpload onChange={setNewLeads} />
-          {replaceError && <p className="mt-3 text-[0.85rem] text-bad">{replaceError}</p>}
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button onClick={replaceLeads} disabled={!newLeads.length || replaceBusy} className="btn btn-primary">
-              {replaceBusy ? "Replacing…" : `Replace with ${newLeads.length || ""} leads`.replace("  ", " ")}
-            </button>
-            <button
-              onClick={() => {
-                setReplacing(false);
                 setNewLeads([]);
-                setReplaceError("");
               }}
               className="btn btn-secondary"
             >
@@ -326,7 +298,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
       )}
 
       {/* Launch */}
-      {c.status === "draft" && !replacing && (
+      {c.status === "draft" && !editing && (
         <LaunchPanel
           mode="start"
           count={leads.length}
