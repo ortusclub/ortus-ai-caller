@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Campaign } from "@/lib/db";
-import { isSmsVmAssistant } from "./campaign-fields";
+import { isSmsVmAssistant, useAssistants } from "./campaign-fields";
 import { CALLING_WINDOW_LABEL, isWithinCallingWindow, localParts } from "@/lib/time";
 
 const TIMEZONES = [
@@ -17,6 +17,8 @@ const TIMEZONES = [
 const VARS = ["prospect_name", "event_name", "event_city", "event_venue", "event_date", "host_name", "caller_name"];
 
 export type LaunchConfig = {
+  assistantId: string;
+  assistantName: string;
   timezone: string;
   concurrency: number;
   smsEnabled: boolean;
@@ -38,6 +40,8 @@ export default function LaunchPanel({
   busy: boolean;
   onLaunch: (cfg: LaunchConfig) => void;
 }) {
+  const { assistants, error: assistantError } = useAssistants();
+  const [assistantId, setAssistantId] = useState("");
   const [tz, setTz] = useState(
     () => campaign.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/London",
   );
@@ -69,8 +73,15 @@ export default function LaunchPanel({
     });
   }
 
-  const smsVm = isSmsVmAssistant(campaign.assistant_name ?? "");
-  const canLaunch = Boolean(campaign.assistant_id) && open && !busy;
+  // Default without an effect: the campaign's last assistant, else the calling one.
+  const defaultAssistant =
+    assistants.find((a) => a.id === campaign.assistant_id) ??
+    assistants.find((a) => !isSmsVmAssistant(a.name)) ??
+    assistants[0];
+  const selectedId = assistantId || defaultAssistant?.id || "";
+  const assistant = assistants.find((a) => a.id === selectedId);
+  const smsVm = isSmsVmAssistant(assistant?.name ?? "");
+  const canLaunch = !!assistant && open && !busy;
 
   return (
     <section className="card px-[26px] py-[22px] relative overflow-hidden">
@@ -93,12 +104,19 @@ export default function LaunchPanel({
 
       <div className="grid sm:grid-cols-3 gap-x-10 gap-y-6">
         <div>
-          <div className="label">Assistant</div>
-          <p className="mt-2 text-[0.9rem]">{campaign.assistant_name || "—"}</p>
+          <label className="label">Assistant</label>
+          <select className="field" value={selectedId} onChange={(e) => setAssistantId(e.target.value)}>
+            {assistants.length === 0 && <option value="">{assistantError ? "Unavailable" : "Loading…"}</option>}
+            {assistants.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
           <p className="text-[0.72rem] text-gray mt-1.5">
-            {smsVm ? "Leaves a voicemail and sends the text" : "Alex calls and talks to whoever answers"} · change it in
-            Edit details
+            {smsVm ? "Leaves a voicemail and sends the text — no live conversation" : "Alex calls and talks to whoever answers"}
           </p>
+          {assistantError && <p className="text-[0.75rem] text-bad mt-1.5">{assistantError}</p>}
         </div>
         <div>
           <label className="label">Calling timezone</label>
@@ -173,7 +191,17 @@ export default function LaunchPanel({
       <div className="mt-7 flex flex-wrap items-center gap-5">
         <button
           disabled={!canLaunch}
-          onClick={() => onLaunch({ timezone: tz, concurrency, smsEnabled, smsTemplate })}
+          onClick={() =>
+            assistant &&
+            onLaunch({
+              assistantId: assistant.id,
+              assistantName: assistant.name,
+              timezone: tz,
+              concurrency,
+              smsEnabled,
+              smsTemplate,
+            })
+          }
           className="btn btn-primary"
         >
           {busy ? "Starting…" : mode === "start" ? (smsVm ? "▶ Start sending" : "▶ Start calling") : "▶ Start retry round"}

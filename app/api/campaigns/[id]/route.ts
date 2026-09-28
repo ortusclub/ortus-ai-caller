@@ -23,8 +23,6 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]"
 }
 
 type Editable = {
-  assistantId: string;
-  assistantName: string;
   name: string;
   eventName: string;
   eventVenue: string;
@@ -42,7 +40,7 @@ type Editable = {
 };
 
 const REQUIRED: (keyof Editable)[] = [
-  "assistantId", "assistantName", "name", "eventName", "eventVenue", "eventCity", "eventDate", "eventTime", "eventFormat", "gdName", "gdEmail",
+  "name", "eventName", "eventVenue", "eventCity", "eventDate", "eventTime", "eventFormat", "gdName", "gdEmail",
   "gdPronouns", "targetAudience", "expectedGuests", "eventContext",
 ];
 
@@ -74,8 +72,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]
       event_format = ${t(body.eventFormat)}, gd_name = ${t(body.gdName)},
       gd_email = ${t(body.gdEmail).toLowerCase()}, gd_pronouns = ${body.gdPronouns},
       target_audience = ${t(body.targetAudience)}, expected_guests = ${normalizeGuestRange(t(body.expectedGuests))},
-      client_name = ${t(body.clientName)}, event_context = ${t(body.eventContext)},
-      assistant_id = ${t(body.assistantId)}, assistant_name = ${t(body.assistantName)}
+      client_name = ${t(body.clientName)}, event_context = ${t(body.eventContext)}
     where id = ${id}`;
   return NextResponse.json({ ok: true });
 }

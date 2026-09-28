@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+
 import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 import type { Campaign } from "@/lib/db";
 
@@ -26,8 +27,6 @@ export const EVENT_FORMATS = [
 ];
 
 export type CampaignValues = {
-  assistantId: string;
-  assistantName: string;
   name: string;
   eventName: string;
   eventVenue: string;
@@ -46,8 +45,6 @@ export type CampaignValues = {
 
 export function emptyCampaign(gdName = "", gdEmail = ""): CampaignValues {
   return {
-    assistantId: "",
-    assistantName: "",
     name: "",
     eventName: "",
     eventVenue: "",
@@ -67,8 +64,6 @@ export function emptyCampaign(gdName = "", gdEmail = ""): CampaignValues {
 
 export function campaignToValues(c: Campaign): CampaignValues {
   return {
-    assistantId: c.assistant_id ?? "",
-    assistantName: c.assistant_name ?? "",
     name: c.name,
     eventName: c.event_name,
     eventVenue: c.event_venue,
@@ -138,15 +133,6 @@ export default function CampaignFields({
   values: CampaignValues;
   onChange: (next: CampaignValues) => void;
 }) {
-  const { assistants, error: assistantError } = useAssistants();
-
-  // Preselect the calling assistant once the list arrives.
-  useEffect(() => {
-    if (f.assistantId || assistants.length === 0) return;
-    const preferred = assistants.find((a) => !isSmsVmAssistant(a.name)) ?? assistants[0];
-    onChange({ ...f, assistantId: preferred.id, assistantName: preferred.name });
-  }, [assistants, f, onChange]);
-
   const set =
     (k: keyof CampaignValues) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -154,32 +140,6 @@ export default function CampaignFields({
 
   return (
         <div className="grid sm:grid-cols-2 gap-x-10 gap-y-6">
-          <Field
-            label="Assistant"
-            hint={
-              isSmsVmAssistant(f.assistantName)
-                ? "Leaves a voicemail and sends the text — no live conversation"
-                : "Alex calls and talks to whoever answers"
-            }
-          >
-            <select
-              className={input}
-              value={f.assistantId}
-              onChange={(e) => {
-                const a = assistants.find((x) => x.id === e.target.value);
-                onChange({ ...f, assistantId: e.target.value, assistantName: a?.name ?? "" });
-              }}
-              required
-            >
-              {assistants.length === 0 && <option value="">{assistantError ? "Unavailable" : "Loading…"}</option>}
-              {assistants.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-            {assistantError && <p className="text-[0.75rem] text-bad mt-1.5">{assistantError}</p>}
-          </Field>
           <Field label="Campaign Name" hint="Internal name, e.g. HPE_GUES_SG_FO Darrell_Initial">
             <input className={input} value={f.name} onChange={set("name")} required />
           </Field>

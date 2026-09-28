@@ -36,9 +36,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
     case "start":
     case "retry": {
       if (c.status === "running") return bad("Campaign is already running");
-      const assistantId = c.assistant_id;
-      const assistantName = c.assistant_name;
-      if (!assistantId || !assistantName) return bad("This campaign has no assistant — set one in Edit details");
+      const assistantId = body.assistantId ?? c.assistant_id;
+      const assistantName = body.assistantName ?? c.assistant_name;
+      if (!assistantId || !assistantName) return bad("Pick an assistant");
       const tz = body.timezone ?? "";
       if (!isValidTimezone(tz)) return bad("Pick a valid timezone");
       const conc = Math.max(1, Math.min(5, Math.floor(Number(body.concurrency) || 1)));
