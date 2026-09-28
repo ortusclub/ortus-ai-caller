@@ -60,10 +60,13 @@ export default function LaunchPanel({
         const list: Assistant[] = j.assistants ?? [];
         setAssistants(list);
         if (j.error) setAssistantError(j.error);
+        // "Web App - Call" is the normal calling assistant; "Web App - SMS/VM" only
+        // drops a voicemail / text.
         const preferred =
-          mode === "retry"
+          list.find((a) => /web app\s*-\s*call/i.test(a.name)) ??
+          (mode === "retry"
             ? list.find((a) => /FU.*NO VM/i.test(a.name))
-            : list.find((a) => /golden template.*1st round/i.test(a.name));
+            : list.find((a) => /golden template.*1st round/i.test(a.name)));
         setAssistantId((preferred ?? list[0])?.id ?? "");
       })
       .catch((e) => setAssistantError(String(e)));
