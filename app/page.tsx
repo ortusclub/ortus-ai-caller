@@ -115,7 +115,7 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
           <div className="flex">
             {statCell("Campaigns", statusCounts.all)}
             {statCell("Running", running, running ? "var(--green)" : undefined)}
-            {stats && statCell("SMS today", `${stats.today.sent}/${stats.limit}`)}
+            {stats && statCell("SMS 24h", `${stats.window.total}/${stats.accountLimit}`)}
           </div>
           <Link href="/campaigns/new" className="btn btn-primary">
             + New campaign

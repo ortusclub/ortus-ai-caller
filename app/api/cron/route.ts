@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
-import { dispatch, pollInboundReplies, reconcileStaleCalls } from "@/lib/engine";
+import { dispatch, pollInboundReplies, reconcileStaleCalls, retryWaitingSms } from "@/lib/engine";
 
 export const maxDuration = 60;
 
@@ -26,6 +26,11 @@ export async function GET(req: Request) {
     }
   }
   result.running = running.length;
+  try {
+    result.smsRetried = await retryWaitingSms();
+  } catch (e) {
+    result.smsRetryError = String(e);
+  }
   try {
     result.replies = await pollInboundReplies();
   } catch (e) {

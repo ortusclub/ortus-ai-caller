@@ -24,53 +24,62 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
   const [hover, setHover] = useState<number | null>(null);
   const [showTable, setShowTable] = useState(false);
 
-  const { sent, failed } = stats.today;
-  const pct = Math.min(100, Math.round((sent / stats.limit) * 100));
-  const remaining = Math.max(0, stats.limit - sent);
-  const status = pct >= 90 ? STATUS.crit : pct >= 80 ? STATUS.warn : STATUS.ok;
-  const meterFill = pct >= 80 ? status.color : "var(--ink)";
-  const max = Math.max(1, ...stats.days.map((d) => d.sent));
+  const used = stats.window.total;
+  const ours = stats.window.ours;
+  const others = used - ours;
+  const pct = Math.min(100, Math.round((used / stats.accountLimit) * 100));
+  const headroom = Math.max(0, stats.appLimit - used);
+  const status = used >= stats.appLimit ? STATUS.crit : pct >= 80 ? STATUS.warn : STATUS.ok;
+  const meterFill = used >= stats.appLimit ? status.color : pct >= 80 ? STATUS.warn.color : "var(--ink)";
+  const max = Math.max(1, ...stats.days.map((d) => d.total));
   const hovered = hover !== null ? stats.days[hover] : null;
+  const otherNumbers = Object.entries(stats.window.byNumber)
+    .filter(([n]) => n !== stats.from)
+    .sort((a, b) => b[1] - a[1]);
 
   return (
     <section className="card px-[26px] py-[22px]">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-5">
-        <div className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">Daily SMS limit</div>
+        <div className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">Twilio SMS limit</div>
         <span className="label" style={{ letterSpacing: "0.14em" }}>
-          {stats.from} · app + sheet · resets midnight Rome
+          Whole account · rolling {stats.windowHours}h · app stops at {stats.appLimit}
         </span>
       </div>
 
       <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-10">
-        {/* Today */}
+        {/* Rolling window */}
         <div>
-          <div className="label">Sent today</div>
+          <div className="label">Sent in the last {stats.windowHours}h (all numbers)</div>
           <div className="flex items-baseline gap-2 mt-2">
-            <span className="display text-[4rem]">{sent}</span>
-            <span className="text-[0.85rem] text-gray">/ {stats.limit}</span>
+            <span className="display text-[4rem]">{used}</span>
+            <span className="text-[0.85rem] text-gray">/ {stats.accountLimit}</span>
           </div>
 
           <div
-            className="mt-4 h-[6px] rounded-full overflow-hidden bg-hairline-soft"
+            className="mt-4 h-[6px] rounded-full overflow-hidden bg-hairline-soft relative"
             role="meter"
             aria-valuemin={0}
-            aria-valuemax={stats.limit}
-            aria-valuenow={sent}
-            aria-label="SMS sent today against the daily limit"
+            aria-valuemax={stats.accountLimit}
+            aria-valuenow={used}
+            aria-label="Messages Twilio has accepted account-wide in the rolling window"
           >
-            <div className="h-full rounded-full" style={{ width: `${Math.max(pct, sent ? 1 : 0)}%`, background: meterFill }} />
+            <div className="h-full rounded-full" style={{ width: `${Math.max(pct, used ? 1 : 0)}%`, background: meterFill }} />
+            <span
+              className="absolute top-0 bottom-0 w-px bg-gold"
+              style={{ left: `${(stats.appLimit / stats.accountLimit) * 100}%` }}
+              title={`This app stops at ${stats.appLimit}`}
+            />
           </div>
 
           <dl className="mt-5 grid grid-cols-3 border-t border-hairline">
-            {[
-              ["Remaining", String(remaining)],
-              ["Used", `${pct}%`],
-            ].map(([k, v], i) => (
-              <div key={k} className={`pt-3 pr-3 border-r border-hairline ${i > 0 ? "pl-4" : ""}`}>
-                <dt className="label">{k}</dt>
-                <dd className="display text-[1.5rem] mt-1">{v}</dd>
-              </div>
-            ))}
+            <div className="pt-3 pr-3 border-r border-hairline">
+              <dt className="label">This app</dt>
+              <dd className="display text-[1.5rem] mt-1">{ours}</dd>
+            </div>
+            <div className="pt-3 pr-3 pl-4 border-r border-hairline">
+              <dt className="label">Other numbers</dt>
+              <dd className="display text-[1.5rem] mt-1">{others}</dd>
+            </div>
             <div className="pt-3 pl-4">
               <dt className="label">Status</dt>
               <dd className="mt-2 flex items-center gap-1.5 text-[0.8rem] font-medium">
@@ -81,9 +90,21 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
               </dd>
             </div>
           </dl>
-          {failed > 0 && (
-            <p className="mt-4 text-[0.75rem] text-gray">
-              {failed} of today&apos;s texts failed to deliver (blocked countries or invalid numbers).
+
+          <p className="mt-4 text-[0.75rem] text-gray">
+            {headroom > 0
+              ? `${headroom} left before this app pauses its texts.`
+              : "No capacity left — new texts are queued and sent automatically when the window frees up."}
+          </p>
+          {stats.rejectedInWindow > 0 && (
+            <p className="mt-1.5 text-[0.75rem] text-warn">
+              Twilio rejected {stats.rejectedInWindow} message{stats.rejectedInWindow === 1 ? "" : "s"} in this window
+              (account limit).
+            </p>
+          )}
+          {otherNumbers.length > 0 && (
+            <p className="mt-1.5 text-[0.72rem] text-gray">
+              Also sending: {otherNumbers.map(([n, c]) => `${n} (${c})`).join(" · ")}
             </p>
           )}
         </div>
@@ -91,7 +112,7 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
         {/* Last 7 days */}
         <div>
           <div className="flex items-baseline justify-between mb-2">
-            <div className="label">Last 7 days</div>
+            <div className="label">Last 7 days · whole account</div>
             <button onClick={() => setShowTable(!showTable)} className="chip !py-1 !px-3">
               {showTable ? "Chart" : "Table"}
             </button>
@@ -102,7 +123,8 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
               <thead>
                 <tr>
                   <th className="!px-0">Date</th>
-                  <th className="!text-right">Sent</th>
+                  <th className="!text-right">All numbers</th>
+                  <th className="!text-right">This app</th>
                   <th className="!text-right !pr-0">Failed</th>
                 </tr>
               </thead>
@@ -110,7 +132,8 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
                 {stats.days.map((d) => (
                   <tr key={d.date}>
                     <td className="!px-0 !py-1.5">{dayLabel(d.date).long}</td>
-                    <td className="!py-1.5 text-right">{d.sent}</td>
+                    <td className="!py-1.5 text-right">{d.total}</td>
+                    <td className="!py-1.5 text-right">{d.ours}</td>
                     <td className="!py-1.5 !pr-0 text-right text-gray">{d.failed}</td>
                   </tr>
                 ))}
@@ -121,7 +144,7 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
               <div className="h-6 text-[0.75rem]">
                 {hovered ? (
                   <span>
-                    <b>{dayLabel(hovered.date).long}</b> · {hovered.sent} sent
+                    <b>{dayLabel(hovered.date).long}</b> · {hovered.total} sent ({hovered.ours} this app)
                     {hovered.failed ? ` · ${hovered.failed} failed` : ""}
                   </span>
                 ) : (
@@ -139,12 +162,12 @@ export default function SmsTracker({ stats }: { stats: SmsStats }) {
                         className="flex-1 h-full flex items-end justify-center cursor-default"
                         onMouseEnter={() => setHover(i)}
                         onMouseLeave={() => setHover(null)}
-                        aria-label={`${dayLabel(d.date).long}: ${d.sent} sent`}
+                        aria-label={`${dayLabel(d.date).long}: ${d.total} sent, ${d.ours} from this app`}
                       >
                         <div
                           className="w-full max-w-9 rounded-t transition-opacity"
                           style={{
-                            height: d.sent ? `${Math.max(2, (d.sent / max) * 100)}%` : "0",
+                            height: d.total ? `${Math.max(2, (d.total / max) * 100)}%` : "0",
                             background: isToday ? "var(--gold)" : "var(--ink)",
                             opacity: hover === null || hover === i ? 1 : 0.4,
                           }}

@@ -11,8 +11,10 @@ import {
 } from "./status";
 import { smsBlockedCountry } from "./phone";
 import { mailerConfigured, sendMail } from "./mail";
-import { DAILY_SMS_LIMIT, SMS_GAP_DAYS, sendSms, sentTodayCount, textedRecently, twilioConfigured } from "./twilio";
+import { SMS_GAP_DAYS, sendSms, textedRecently, TWILIO_DAILY_LIMIT_CODE, twilioConfigured } from "./twilio";
+import { noteSmsSent, smsCapacity } from "./sms-stats";
 
+export const SMS_WAITING = "⏳ Waiting for SMS capacity";
 export const DAILY_BUDGET_USD = Number(process.env.DAILY_BUDGET_USD || 100);
 export const MAX_CALLS_PER_RUN = 250;
 export const STALE_CALL_MINUTES = 10;
@@ -284,15 +286,61 @@ async function sendFollowupSms(lead: Lead) {
   if (blocked) return set(`⏭️ Skipped (SMS not supported in ${blocked})`, body);
   try {
     if (await textedRecently(lead.phone)) return set(`🔁 Already texted (${SMS_GAP_DAYS}d)`, body);
-    if ((await sentTodayCount()) >= DAILY_SMS_LIMIT) return set("⏭️ Skipped (daily SMS limit reached)", body);
+    // Twilio's cap is account-wide over a rolling 24h; wait rather than burn the attempt.
+    const capacity = await smsCapacity();
+    if (!capacity.ok) return set(SMS_WAITING, body);
     const sid = await sendSms(lead.phone, body);
+    await noteSmsSent();
     await sql`insert into sms_messages (twilio_sid, direction, phone, body, lead_id)
               values (${sid}, 'outbound', ${lead.phone}, ${body}, ${lead.id}) on conflict do nothing`;
     await sql`update leads set sms_status = '✅ SMS Sent', sms_body = ${body}, sms_sent_at = now(), updated_at = now()
               where id = ${lead.id}`;
   } catch (e) {
-    await set("❌ " + (e instanceof Error ? e.message : String(e)).slice(0, 200), body);
+    const msg = e instanceof Error ? e.message : String(e);
+    // 63038 = account hit Twilio's rolling-24h cap: temporary, so queue it instead of failing.
+    if (msg.includes(TWILIO_DAILY_LIMIT_CODE)) return set(SMS_WAITING, body);
+    await set("❌ " + msg.slice(0, 200), body);
   }
+}
+
+/**
+ * Re-sends the texts that were waiting for capacity. Runs from the 1-min cron.
+ * Oldest first, and it stops as soon as Twilio's window is full again.
+ */
+export async function retryWaitingSms(limit = 25): Promise<number> {
+  if (!twilioConfigured()) return 0;
+  const waiting = (await sql`
+    select l.* from leads l join campaigns c on c.id = l.campaign_id
+    where l.sms_status = ${SMS_WAITING} and c.sms_enabled
+    order by l.updated_at limit ${limit}`) as Lead[];
+  let sent = 0;
+  for (const lead of waiting) {
+    const capacity = await smsCapacity();
+    if (!capacity.ok) break;
+    const body = lead.sms_body;
+    if (!body) {
+      await sql`update leads set sms_status = '', updated_at = now() where id = ${lead.id}`;
+      continue;
+    }
+    try {
+      if (await textedRecently(lead.phone)) {
+        await sql`update leads set sms_status = ${`🔁 Already texted (${SMS_GAP_DAYS}d)`}, updated_at = now() where id = ${lead.id}`;
+        continue;
+      }
+      const sid = await sendSms(lead.phone, body);
+      await noteSmsSent();
+      await sql`insert into sms_messages (twilio_sid, direction, phone, body, lead_id)
+                values (${sid}, 'outbound', ${lead.phone}, ${body}, ${lead.id}) on conflict do nothing`;
+      await sql`update leads set sms_status = '✅ SMS Sent (queued)', sms_sent_at = now(), updated_at = now()
+                where id = ${lead.id}`;
+      sent++;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg.includes(TWILIO_DAILY_LIMIT_CODE)) break; // still full; leave the rest queued
+      await sql`update leads set sms_status = ${"❌ " + msg.slice(0, 200)}, updated_at = now() where id = ${lead.id}`;
+    }
+  }
+  return sent;
 }
 
 // ---------------------------------------------------------------------------

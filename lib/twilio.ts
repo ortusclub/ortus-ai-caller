@@ -1,9 +1,15 @@
-import { startOfDayIn } from "./time";
 
-// Twilio SMS. Dedup and the daily cap are computed from Twilio's own message log, so they
-// also count texts sent by the Apps Script sheet engine from the same number.
+// Twilio SMS. Dedup and the send limit are computed from Twilio's own message log, so they
+// count every system sending from this account (this app, the sheet, and anything else).
 
-export const DAILY_SMS_LIMIT = 500; // matches Twilio's real daily cap (the sheet stops at 480)
+// Twilio rejects with error 63038 once the WHOLE ACCOUNT has had 500 messages accepted
+// in a rolling 24h window — every number, every system (this app, the sheet, and whatever
+// else sends from +447723449423 / +14159697673). We stop earlier so we never take the
+// last slots.
+export const SMS_ACCOUNT_LIMIT = 500;
+export const SMS_APP_LIMIT = Number(process.env.SMS_APP_LIMIT || 450);
+export const SMS_WINDOW_HOURS = 24;
+export const TWILIO_DAILY_LIMIT_CODE = "63038";
 export const SMS_GAP_DAYS = 2; // don't text the same number if we texted it today or yesterday
 
 // Auth: either an API key (TWILIO_API_KEY_SID "SK…" + TWILIO_API_KEY_SECRET, preferred) or the
@@ -33,6 +39,7 @@ export type TwilioMessage = {
   to: string;
   body: string;
   status: string;
+  error_code: number | string | null;
   date_sent: string | null;
   date_created: string;
   direction: string;
@@ -57,19 +64,39 @@ function utcDate(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
-// Same day boundary as the sheet engine (its script timezone is Europe/Rome).
+// The 7-day history is still bucketed by Rome days, like the sheet's tracker.
 export const SMS_DAY_TZ = "Europe/Rome";
 
 export function fromNumber(): string {
   return creds().from;
 }
 
-/** Texts sent from our number since Rome midnight (app + sheet + manual replies). */
-export async function sentTodayCount(): Promise<number> {
+function messageTime(m: TwilioMessage): Date {
+  return new Date(m.date_sent ?? m.date_created);
+}
+
+/** A message Twilio accepted (rejections for the daily cap never counted against it). */
+export function wasAccepted(m: TwilioMessage): boolean {
+  return m.direction.startsWith("outbound") && String(m.error_code ?? "") !== TWILIO_DAILY_LIMIT_CODE;
+}
+
+/** Every outbound message in the account since `since` (all numbers). */
+export async function outboundSince(since: Date): Promise<TwilioMessage[]> {
+  // DateSent filters by date only, so fetch from the day before and trim.
+  const msgs = await listMessages({ "DateSent>": utcDate(new Date(since.getTime() - 86400_000)) }, 10);
+  return msgs.filter((m) => m.direction.startsWith("outbound") && messageTime(m) > since);
+}
+
+export type SmsWindow = { total: number; ours: number; byNumber: Record<string, number>; since: string };
+
+/** What Twilio actually counts: accepted messages account-wide in the rolling window. */
+export async function accountWindow(): Promise<SmsWindow> {
   const { from } = creds();
-  const since = startOfDayIn(SMS_DAY_TZ);
-  const msgs = await listMessages({ From: from, "DateSent>": utcDate(since) }, 10);
-  return msgs.filter((m) => new Date(m.date_sent ?? m.date_created) >= since).length;
+  const since = new Date(Date.now() - SMS_WINDOW_HOURS * 3600_000);
+  const accepted = (await outboundSince(since)).filter(wasAccepted);
+  const byNumber: Record<string, number> = {};
+  for (const m of accepted) byNumber[m.from] = (byNumber[m.from] ?? 0) + 1;
+  return { total: accepted.length, ours: byNumber[from] ?? 0, byNumber, since: since.toISOString() };
 }
 
 export async function textedRecently(to: string): Promise<boolean> {
