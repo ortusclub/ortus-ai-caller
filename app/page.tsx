@@ -1,12 +1,11 @@
 import Link from "next/link";
 import Shell from "@/components/shell";
-import StatusBadge from "@/components/status-badge";
 import SmsTracker from "@/components/sms-tracker";
 import { smsStats, type SmsStats } from "@/lib/sms-stats";
 import { currentUserEmail } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { spokenDate } from "@/lib/time";
 import CampaignFilters from "@/components/campaign-filters";
+import CampaignTable from "@/components/campaign-table";
 import { STATUS_FILTERS } from "@/lib/options";
 
 type Row = {
@@ -25,6 +24,11 @@ type Row = {
 };
 
 const PAGE_SIZE = 25;
+
+/** The driver hands back a JS Date for a `date` column. */
+function isoDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 type Filters = { q: string; status: string; mine: boolean; page: number };
 
@@ -145,50 +149,22 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
           )}
         </div>
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="deck-table w-full text-[0.85rem]">
-            <thead>
-              <tr>
-                <th>Campaign</th>
-                <th>Event</th>
-                <th>GD</th>
-                <th className="!text-right">Leads</th>
-                <th className="!text-right">Spoke</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((r) => {
-                const d = r.event_date;
-                const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                return (
-                  <tr key={r.id}>
-                    <td>
-                      <Link href={`/campaigns/${r.id}`} className="display text-[1.15rem] tracking-[0.02em] hover:text-gold">
-                        {r.name}
-                      </Link>
-                      <div className="text-[0.72rem] text-gray">{r.created_by}</div>
-                    </td>
-                    <td>
-                      <div>{r.event_name}</div>
-                      <div className="text-[0.72rem] text-gray">
-                        {r.event_city} · {spokenDate(iso)}
-                      </div>
-                    </td>
-                    <td>{r.gd_name}</td>
-                    <td className="text-right tabular-nums">{r.total}</td>
-                    <td className="text-right tabular-nums">{r.spoke}</td>
-                    <td>
-                      <StatusBadge status={r.status} />
-                      {r.status === "running" && r.status_note && (
-                        <div className="text-[0.72rem] text-gray mt-1.5">{r.status_note}</div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <>
+          <CampaignTable
+            rows={list.map((r) => ({
+              id: r.id,
+              name: r.name,
+              event_name: r.event_name,
+              event_city: r.event_city,
+              event_date: isoDate(r.event_date),
+              gd_name: r.gd_name,
+              status: r.status,
+              status_note: r.status_note,
+              created_by: r.created_by,
+              total: r.total,
+              spoke: r.spoke,
+            }))}
+          />
           <div className="flex items-center justify-between px-4 py-3 text-[0.6rem] uppercase tracking-[0.16em] text-gray">
             <span>
               {(f.page - 1) * PAGE_SIZE + 1}–{(f.page - 1) * PAGE_SIZE + list.length} of {matching}
@@ -215,7 +191,7 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
               </div>
             )}
           </div>
-        </div>
+        </>
       )}
     </>
   );
