@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import StatusBadge, { LeadStatus } from "./status-badge";
 import LaunchPanel from "./launch-panel";
 import CsvUpload, { type UploadLead } from "./csv-upload";
+import CampaignFields, { campaignToValues, isComplete, type CampaignValues } from "./campaign-fields";
 import type { Campaign, Lead } from "@/lib/db";
 import { spokenDate, spokenTime } from "@/lib/time";
 
@@ -40,6 +41,9 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
   const [newLeads, setNewLeads] = useState<UploadLead[]>([]);
   const [replaceBusy, setReplaceBusy] = useState(false);
   const [replaceError, setReplaceError] = useState("");
+  const [editing, setEditing] = useState<CampaignValues | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState("");
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/campaigns/${id}`, { cache: "no-store" });
@@ -108,6 +112,27 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
     }
   }
 
+  async function saveDetails() {
+    if (!editing || !isComplete(editing)) return;
+    setEditBusy(true);
+    setEditError("");
+    try {
+      const res = await fetch(`/api/campaigns/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editing),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "Could not save the changes");
+      setEditing(null);
+      await load();
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setEditBusy(false);
+    }
+  }
+
   const counts = useMemo(() => {
     const leads = data?.leads ?? [];
     return {
@@ -159,6 +184,11 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
                 className="btn btn-danger btn-sm"
               >
                 Stop
+              </button>
+            )}
+            {!editing && (
+              <button onClick={() => setEditing(campaignToValues(c))} className="btn btn-secondary btn-sm">
+                Edit details
               </button>
             )}
             {c.status === "draft" && !replacing && (
@@ -234,6 +264,36 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
         <p className="label !-mt-4" style={{ letterSpacing: "0.14em" }}>
           Vapi spend today (all campaigns, incl. the sheet): ${budget.spend.toFixed(2)} of ${budget.limit}
         </p>
+      )}
+
+      {/* Edit campaign details */}
+      {editing && (
+        <section className="card px-[26px] py-[22px]">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 mb-6">
+            <h3 className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">Edit details</h3>
+            <span className="label" style={{ letterSpacing: "0.14em" }}>
+              {c.status === "draft"
+                ? "Nothing has been called yet"
+                : "Calls already made keep what Alex was told at the time"}
+            </span>
+          </div>
+          <CampaignFields values={editing} onChange={setEditing} />
+          {editError && <p className="mt-4 text-[0.85rem] text-bad">{editError}</p>}
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button onClick={saveDetails} disabled={!isComplete(editing) || editBusy} className="btn btn-primary">
+              {editBusy ? "Saving…" : "Save changes"}
+            </button>
+            <button
+              onClick={() => {
+                setEditing(null);
+                setEditError("");
+              }}
+              className="btn btn-secondary"
+            >
+              Cancel
+            </button>
+          </div>
+        </section>
       )}
 
       {/* Replace the lead list (draft only) */}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { currentUserEmail } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
 import { dailySpend, DAILY_BUDGET_USD } from "@/lib/engine";
+import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]">) {
   if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -19,4 +20,59 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]"
     spend = await dailySpend();
   } catch {}
   return NextResponse.json({ campaign, leads, budget: { spend, limit: DAILY_BUDGET_USD } });
+}
+
+type Editable = {
+  name: string;
+  eventName: string;
+  eventVenue: string;
+  eventCity: string;
+  eventDate: string;
+  eventTime: string;
+  eventFormat: string;
+  gdName: string;
+  gdEmail: string;
+  gdPronouns: string;
+  targetAudience: string;
+  expectedGuests: string;
+  clientName: string;
+  eventContext: string;
+};
+
+const REQUIRED: (keyof Editable)[] = [
+  "name", "eventName", "eventVenue", "eventCity", "eventDate", "eventTime", "eventFormat", "gdName", "gdEmail",
+  "gdPronouns", "targetAudience", "expectedGuests", "eventContext",
+];
+
+/** Edit a campaign's details. Leads and call results are untouched; calls already made
+ *  keep whatever Alex was told at the time. */
+export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]">) {
+  if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const { id } = await ctx.params;
+  if (!(await getCampaign(id))) return NextResponse.json({ error: "not found" }, { status: 404 });
+
+  const body = (await req.json().catch(() => null)) as Editable | null;
+  if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  const missing = REQUIRED.filter((k) => !String(body[k] ?? "").trim());
+  if (missing.length) return NextResponse.json({ error: `Missing: ${missing.join(", ")}` }, { status: 400 });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(body.eventDate))
+    return NextResponse.json({ error: "Event date must be yyyy-mm-dd" }, { status: 400 });
+  if (!/^\d{2}:\d{2}$/.test(body.eventTime))
+    return NextResponse.json({ error: "Event time must be HH:MM" }, { status: 400 });
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.gdEmail))
+    return NextResponse.json({ error: "GD email is not valid" }, { status: 400 });
+  if (!PRONOUNS.includes(body.gdPronouns))
+    return NextResponse.json({ error: "GD pronouns must be He/Him, She/Her or They/Them" }, { status: 400 });
+
+  const t = (v: string) => String(v ?? "").trim();
+  await sql`
+    update campaigns set
+      name = ${t(body.name)}, event_name = ${t(body.eventName)}, event_venue = ${t(body.eventVenue)},
+      event_city = ${t(body.eventCity)}, event_date = ${body.eventDate}, event_time = ${body.eventTime},
+      event_format = ${t(body.eventFormat)}, gd_name = ${t(body.gdName)},
+      gd_email = ${t(body.gdEmail).toLowerCase()}, gd_pronouns = ${body.gdPronouns},
+      target_audience = ${t(body.targetAudience)}, expected_guests = ${normalizeGuestRange(t(body.expectedGuests))},
+      client_name = ${t(body.clientName)}, event_context = ${t(body.eventContext)}
+    where id = ${id}`;
+  return NextResponse.json({ ok: true });
 }
