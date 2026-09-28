@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Campaign } from "@/lib/db";
+import { isSmsVmAssistant } from "./campaign-fields";
 import { CALLING_WINDOW_LABEL, isWithinCallingWindow, localParts } from "@/lib/time";
 
 const TIMEZONES = [
@@ -15,11 +16,7 @@ const TIMEZONES = [
 
 const VARS = ["prospect_name", "event_name", "event_city", "event_venue", "event_date", "host_name", "caller_name"];
 
-type Assistant = { id: string; name: string };
-
 export type LaunchConfig = {
-  assistantId: string;
-  assistantName: string;
   timezone: string;
   concurrency: number;
   smsEnabled: boolean;
@@ -41,9 +38,6 @@ export default function LaunchPanel({
   busy: boolean;
   onLaunch: (cfg: LaunchConfig) => void;
 }) {
-  const [assistants, setAssistants] = useState<Assistant[]>([]);
-  const [assistantError, setAssistantError] = useState("");
-  const [assistantId, setAssistantId] = useState("");
   const [tz, setTz] = useState(
     () => campaign.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/London",
   );
@@ -52,25 +46,6 @@ export default function LaunchPanel({
   const [smsTemplate, setSmsTemplate] = useState(campaign.sms_template || defaultSmsTemplate);
   const [now, setNow] = useState(() => new Date());
   const smsRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    fetch("/api/assistants")
-      .then((r) => r.json())
-      .then((j) => {
-        const list: Assistant[] = j.assistants ?? [];
-        setAssistants(list);
-        if (j.error) setAssistantError(j.error);
-        // "Web App - Call" is the normal calling assistant; "Web App - SMS/VM" only
-        // drops a voicemail / text.
-        const preferred =
-          list.find((a) => /web app\s*-\s*call/i.test(a.name)) ??
-          (mode === "retry"
-            ? list.find((a) => /FU.*NO VM/i.test(a.name))
-            : list.find((a) => /golden template.*1st round/i.test(a.name)));
-        setAssistantId((preferred ?? list[0])?.id ?? "");
-      })
-      .catch((e) => setAssistantError(String(e)));
-  }, [mode]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30_000);
@@ -94,15 +69,17 @@ export default function LaunchPanel({
     });
   }
 
-  const assistant = assistants.find((a) => a.id === assistantId);
-  const canLaunch = !!assistant && open && !busy;
+  const smsVm = isSmsVmAssistant(campaign.assistant_name ?? "");
+  const canLaunch = Boolean(campaign.assistant_id) && open && !busy;
 
   return (
     <section className="card px-[26px] py-[22px] relative overflow-hidden">
       <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-gold" aria-hidden />
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h3 className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">
-          {mode === "start" ? `Start calling · ${count} leads` : `Retry round · ${count} Voicemail / No Answer leads`}
+          {mode === "start"
+            ? `${smsVm ? "Start sending" : "Start calling"} · ${count} leads`
+            : `Retry round · ${count} Voicemail / No Answer leads`}
         </h3>
         {local && (
           <span
@@ -116,20 +93,12 @@ export default function LaunchPanel({
 
       <div className="grid sm:grid-cols-3 gap-x-10 gap-y-6">
         <div>
-          <label className="label">Assistant</label>
-          <select
-            className="field"
-            value={assistantId}
-            onChange={(e) => setAssistantId(e.target.value)}
-          >
-            {assistants.length === 0 && <option value="">{assistantError ? "Unavailable" : "Loading…"}</option>}
-            {assistants.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-          {assistantError && <p className="text-[0.75rem] text-bad mt-1.5">{assistantError}</p>}
+          <div className="label">Assistant</div>
+          <p className="mt-2 text-[0.9rem]">{campaign.assistant_name || "—"}</p>
+          <p className="text-[0.72rem] text-gray mt-1.5">
+            {smsVm ? "Leaves a voicemail and sends the text" : "Alex calls and talks to whoever answers"} · change it in
+            Edit details
+          </p>
         </div>
         <div>
           <label className="label">Calling timezone</label>
@@ -157,7 +126,9 @@ export default function LaunchPanel({
             className="field"
           />
           <p className="text-[0.72rem] text-gray mt-1.5">
-            How many leads Alex phones at the same time — not the total number of calls.
+            {smsVm
+              ? "How many voicemails are dropped at the same time — not the total."
+              : "How many leads Alex phones at the same time — not the total number of calls."}
           </p>
         </div>
       </div>
@@ -165,8 +136,13 @@ export default function LaunchPanel({
       <div className="mt-7 border-t border-hairline pt-5">
         <label className="flex items-center gap-2 text-[0.85rem] font-medium cursor-pointer">
           <input type="checkbox" checked={smsEnabled} onChange={(e) => setSmsEnabled(e.target.checked)} />
-          Text a follow-up after Voicemail / No Answer
+          {smsVm ? "Send the text after the voicemail" : "Text a follow-up after Voicemail / No Answer"}
         </label>
+        {smsVm && (
+          <p className="text-[0.72rem] text-gray mt-1.5">
+            This is the whole point of an SMS/VM campaign — leave it on unless you only want the voicemail.
+          </p>
+        )}
         {smsEnabled && (
           <div className="mt-3">
             <textarea
@@ -197,13 +173,10 @@ export default function LaunchPanel({
       <div className="mt-7 flex flex-wrap items-center gap-5">
         <button
           disabled={!canLaunch}
-          onClick={() =>
-            assistant &&
-            onLaunch({ assistantId: assistant.id, assistantName: assistant.name, timezone: tz, concurrency, smsEnabled, smsTemplate })
-          }
+          onClick={() => onLaunch({ timezone: tz, concurrency, smsEnabled, smsTemplate })}
           className="btn btn-primary"
         >
-          {busy ? "Starting…" : mode === "start" ? "▶ Start calling" : "▶ Start retry round"}
+          {busy ? "Starting…" : mode === "start" ? (smsVm ? "▶ Start sending" : "▶ Start calling") : "▶ Start retry round"}
         </button>
         {!open && tz && (
           <span className="text-[0.8rem] text-bad">

@@ -36,7 +36,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
     case "start":
     case "retry": {
       if (c.status === "running") return bad("Campaign is already running");
-      if (!body.assistantId || !body.assistantName) return bad("Pick an assistant");
+      const assistantId = c.assistant_id;
+      const assistantName = c.assistant_name;
+      if (!assistantId || !assistantName) return bad("This campaign has no assistant — set one in Edit details");
       const tz = body.timezone ?? "";
       if (!isValidTimezone(tz)) return bad("Pick a valid timezone");
       const conc = Math.max(1, Math.min(5, Math.floor(Number(body.concurrency) || 1)));
@@ -60,7 +62,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
       if (!queued) return bad(body.action === "start" ? "No leads to call" : "No Voicemail / No Answer leads to retry");
 
       await sql`update campaigns set status = 'running', status_note = 'Starting…', round = round + 1,
-                  assistant_id = ${body.assistantId}, assistant_name = ${body.assistantName}, timezone = ${tz},
+                  assistant_id = ${assistantId}, assistant_name = ${assistantName}, timezone = ${tz},
                   concurrency = ${conc}, sms_enabled = ${Boolean(body.smsEnabled)},
                   sms_template = ${String(body.smsTemplate ?? "").slice(0, 1000)},
                   calls_this_run = 0, started_at = now(), started_by = ${email}, dispatch_lock = null

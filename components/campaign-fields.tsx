@@ -1,7 +1,15 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 import type { Campaign } from "@/lib/db";
+
+export type Assistant = { id: string; name: string };
+
+/** True for the assistant that only drops a voicemail + text (no live conversation). */
+export function isSmsVmAssistant(name: string): boolean {
+  return /sms|vm/i.test(name) && !/call/i.test(name);
+}
 
 // The campaign/event fields, shared by the New campaign form and "Edit details"
 // on the campaign page, so both validate and behave the same way.
@@ -18,6 +26,8 @@ export const EVENT_FORMATS = [
 ];
 
 export type CampaignValues = {
+  assistantId: string;
+  assistantName: string;
   name: string;
   eventName: string;
   eventVenue: string;
@@ -36,6 +46,8 @@ export type CampaignValues = {
 
 export function emptyCampaign(gdName = "", gdEmail = ""): CampaignValues {
   return {
+    assistantId: "",
+    assistantName: "",
     name: "",
     eventName: "",
     eventVenue: "",
@@ -55,6 +67,8 @@ export function emptyCampaign(gdName = "", gdEmail = ""): CampaignValues {
 
 export function campaignToValues(c: Campaign): CampaignValues {
   return {
+    assistantId: c.assistant_id ?? "",
+    assistantName: c.assistant_name ?? "",
     name: c.name,
     eventName: c.event_name,
     eventVenue: c.event_venue,
@@ -75,6 +89,22 @@ export function campaignToValues(c: Campaign): CampaignValues {
 /** Co-host is the only optional field. */
 export function isComplete(f: CampaignValues): boolean {
   return Object.entries(f).every(([k, v]) => k === "clientName" || String(v).trim());
+}
+
+/** The assistant list from Vapi (already filtered to the "Web App" ones). */
+export function useAssistants() {
+  const [assistants, setAssistants] = useState<Assistant[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    fetch("/api/assistants")
+      .then((r) => r.json())
+      .then((j) => {
+        setAssistants(j.assistants ?? []);
+        if (j.error) setError(j.error);
+      })
+      .catch((e) => setError(String(e)));
+  }, []);
+  return { assistants, error };
 }
 
 function Field({
@@ -108,6 +138,15 @@ export default function CampaignFields({
   values: CampaignValues;
   onChange: (next: CampaignValues) => void;
 }) {
+  const { assistants, error: assistantError } = useAssistants();
+
+  // Preselect the calling assistant once the list arrives.
+  useEffect(() => {
+    if (f.assistantId || assistants.length === 0) return;
+    const preferred = assistants.find((a) => !isSmsVmAssistant(a.name)) ?? assistants[0];
+    onChange({ ...f, assistantId: preferred.id, assistantName: preferred.name });
+  }, [assistants, f, onChange]);
+
   const set =
     (k: keyof CampaignValues) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -115,6 +154,32 @@ export default function CampaignFields({
 
   return (
         <div className="grid sm:grid-cols-2 gap-x-10 gap-y-6">
+          <Field
+            label="Assistant"
+            hint={
+              isSmsVmAssistant(f.assistantName)
+                ? "Leaves a voicemail and sends the text — no live conversation"
+                : "Alex calls and talks to whoever answers"
+            }
+          >
+            <select
+              className={input}
+              value={f.assistantId}
+              onChange={(e) => {
+                const a = assistants.find((x) => x.id === e.target.value);
+                onChange({ ...f, assistantId: e.target.value, assistantName: a?.name ?? "" });
+              }}
+              required
+            >
+              {assistants.length === 0 && <option value="">{assistantError ? "Unavailable" : "Loading…"}</option>}
+              {assistants.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            {assistantError && <p className="text-[0.75rem] text-bad mt-1.5">{assistantError}</p>}
+          </Field>
           <Field label="Campaign Name" hint="Internal name, e.g. HPE_GUES_SG_FO Darrell_Initial">
             <input className={input} value={f.name} onChange={set("name")} required />
           </Field>
