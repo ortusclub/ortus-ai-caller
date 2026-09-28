@@ -188,7 +188,7 @@ export default function LaunchPanel({
               ))}
             </div>
             <p className="text-[0.72rem] text-gray mt-2">
-              Skipped automatically if the number was texted in the last 2 days or the 500/day limit is reached.
+              Skipped if the number was texted in the last 2 days. If Twilio&apos;s account limit is full, the text is queued and sent when capacity frees up.
             </p>
           </div>
         )}
