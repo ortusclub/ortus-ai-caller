@@ -320,9 +320,11 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
       <section className="pt-6 border-t" style={{ borderColor: "rgba(247,190,104,0.35)" }}>
         <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
           <h2 className="display text-[2.4rem]">Leads</h2>
-          <a href={`/api/campaigns/${id}/export`} className="btn btn-secondary btn-sm">
-            Export CSV
-          </a>
+          {c.status === "completed" && (
+            <a href={`/api/campaigns/${id}/export`} className="btn btn-secondary btn-sm">
+              Export CSV
+            </a>
+          )}
         </div>
         <div className="flex flex-wrap gap-2 mb-4">
           {["All", "Replied", ...OUTCOME_GROUPS.map((g) => g.label)].map((label) => (
