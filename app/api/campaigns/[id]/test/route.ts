@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUserEmail } from "@/lib/auth";
+import { currentUserEmail, isAdmin, ownsCampaign } from "@/lib/auth";
 import { getCampaign } from "@/lib/db";
 import { testCall } from "@/lib/engine";
 import { checkPhone } from "@/lib/phone";
@@ -15,7 +15,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
   if (!email) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
   const campaign = await getCampaign(id);
-  if (!campaign) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!campaign || !ownsCampaign({ email, admin: isAdmin(email) }, campaign))
+    return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const body = (await req.json().catch(() => null)) as {
     firstName?: string;

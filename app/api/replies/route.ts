@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUserEmail } from "@/lib/auth";
+import { currentViewer } from "@/lib/auth";
 import { needsReplyCount, replyCampaigns, replyThreads } from "@/lib/replies";
 
 /**
@@ -7,14 +7,16 @@ import { needsReplyCount, replyCampaigns, replyThreads } from "@/lib/replies";
  * `?campaign=<id>` lists that campaign's conversations; `?count=1` is the sidebar badge.
  */
 export async function GET(req: Request) {
-  if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const viewer = await currentViewer();
+  if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const params = new URL(req.url).searchParams;
-  if (params.get("count")) return NextResponse.json({ needs: await needsReplyCount() });
+  if (params.get("count")) return NextResponse.json({ needs: await needsReplyCount(viewer) });
 
   const campaign = params.get("campaign");
-  if (!campaign) return NextResponse.json({ campaigns: await replyCampaigns() });
+  if (!campaign) return NextResponse.json({ campaigns: await replyCampaigns(viewer) });
 
-  const threads = await replyThreads(campaign);
+  // Scoped in the query, so someone else's campaign simply comes back empty.
+  const threads = await replyThreads(viewer, campaign);
   return NextResponse.json({
     threads,
     counts: {

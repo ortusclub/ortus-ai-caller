@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { currentUserEmail } from "@/lib/auth";
+import { currentUserEmail, isAdmin, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
 import { dispatch } from "@/lib/engine";
 import { RETRYABLE_STATUSES } from "@/lib/status";
@@ -26,7 +26,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
   if (!email) return bad("unauthorized", 401);
   const { id } = await ctx.params;
   const c = await getCampaign(id);
-  if (!c) return bad("not found", 404);
+  if (!c || !ownsCampaign({ email, admin: isAdmin(email) }, c)) return bad("not found", 404);
   const body = (await req.json().catch(() => ({}))) as Body;
 
   const windowCheck = (tz: string) =>

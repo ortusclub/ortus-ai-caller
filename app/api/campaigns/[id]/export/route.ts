@@ -1,5 +1,5 @@
 import Papa from "papaparse";
-import { currentUserEmail } from "@/lib/auth";
+import { currentViewer, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql, type Lead } from "@/lib/db";
 import { spokenTime } from "@/lib/time";
 import { outcomeFallback } from "@/lib/status";
@@ -27,10 +27,11 @@ function sheetDate(iso: string) {
 }
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]/export">) {
-  if (!(await currentUserEmail())) return new Response("unauthorized", { status: 401 });
+  const viewer = await currentViewer();
+  if (!viewer) return new Response("unauthorized", { status: 401 });
   const { id } = await ctx.params;
   const c = await getCampaign(id);
-  if (!c) return new Response("not found", { status: 404 });
+  if (!c || !ownsCampaign(viewer, c)) return new Response("not found", { status: 404 });
   const leads = (await sql`select * from leads where campaign_id = ${id} order by position`) as Lead[];
 
   const tz = c.timezone || "UTC";

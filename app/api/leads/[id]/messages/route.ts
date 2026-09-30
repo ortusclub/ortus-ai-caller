@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUserEmail } from "@/lib/auth";
+import { currentUserEmail, currentViewer, isAdmin, ownsCampaign, type Viewer } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { noteSmsSent, smsCapacity } from "@/lib/sms-stats";
 import { smsBlockedCountry } from "@/lib/phone";
@@ -7,20 +7,31 @@ import { canTextFrom, sendSms, twilioConfigured } from "@/lib/twilio";
 
 export const maxDuration = 60;
 
-type Lead = { id: string; phone: string; campaign_id: string; sms_from_number: string; campaign_name: string };
+type Lead = {
+  id: string;
+  phone: string;
+  campaign_id: string;
+  sms_from_number: string;
+  campaign_name: string;
+  created_by: string;
+  gd_email: string;
+};
 
-async function loadLead(id: string): Promise<Lead | null> {
+/** The lead, but only if this person can see the campaign it belongs to. */
+async function loadLead(id: string, v: Viewer): Promise<Lead | null> {
   const rows = (await sql`
-    select l.id, l.phone, l.campaign_id, c.sms_from_number, c.name as campaign_name
+    select l.id, l.phone, l.campaign_id, c.sms_from_number, c.name as campaign_name, c.created_by, c.gd_email
     from leads l join campaigns c on c.id = l.campaign_id where l.id = ${id}`) as Lead[];
-  return rows[0] ?? null;
+  const lead = rows[0];
+  return lead && ownsCampaign(v, lead) ? lead : null;
 }
 
 /** The whole conversation with this lead, oldest first. */
 export async function GET(_req: Request, ctx: RouteContext<"/api/leads/[id]/messages">) {
-  if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const viewer = await currentViewer();
+  if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
-  const lead = await loadLead(id);
+  const lead = await loadLead(id, viewer);
   if (!lead) return NextResponse.json({ error: "not found" }, { status: 404 });
   // Matched by phone, so texts sent before this lead existed still show up.
   const messages = await sql`
@@ -34,7 +45,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/leads/[id]/mess
   const email = await currentUserEmail();
   if (!email) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
-  const lead = await loadLead(id);
+  const lead = await loadLead(id, { email, admin: isAdmin(email) });
   if (!lead) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const body = String(((await req.json().catch(() => ({}))) as { body?: string }).body ?? "").trim();
@@ -75,8 +86,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/leads/[id]/mess
 
 /** Mark the conversation done, or put it back in the inbox. */
 export async function PATCH(req: Request, ctx: RouteContext<"/api/leads/[id]/messages">) {
-  if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const viewer = await currentViewer();
+  if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
+  if (!(await loadLead(id, viewer))) return NextResponse.json({ error: "not found" }, { status: 404 });
   const { closed } = (await req.json().catch(() => ({}))) as { closed?: boolean };
   const rows = await sql`update leads set reply_closed_at = ${closed ? new Date().toISOString() : null},
                            updated_at = now() where id = ${id} returning id`;

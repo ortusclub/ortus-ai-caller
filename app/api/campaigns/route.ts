@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUserEmail } from "@/lib/auth";
+import { currentUserEmail, currentViewer, scopeEmail } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { cleanLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
 import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
@@ -7,7 +7,9 @@ import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 export const maxDuration = 60;
 
 export async function GET() {
-  if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const viewer = await currentViewer();
+  if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const scope = scopeEmail(viewer); // '' for an admin = every campaign
   const rows = await sql`
     select c.id, c.name, c.event_name, c.event_city, c.event_date, c.gd_name, c.status, c.status_note,
            c.created_by, c.created_at, c.round,
@@ -15,6 +17,7 @@ export async function GET() {
            count(*) filter (where l.status = 'Spoke to Human')::int as spoke,
            count(*) filter (where l.status in ('Queued','Pending','Calling...'))::int as pending
     from campaigns c left join leads l on l.campaign_id = c.id
+    where (${scope} = '' or c.created_by = ${scope} or c.gd_email = ${scope})
     group by c.id order by c.created_at desc limit 200`;
   return NextResponse.json({ campaigns: rows });
 }

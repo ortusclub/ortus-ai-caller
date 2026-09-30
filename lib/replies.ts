@@ -1,3 +1,5 @@
+import type { Viewer } from "./auth";
+import { scopeEmail } from "./auth";
 import { sql } from "./db";
 
 export type ReplyThread = {
@@ -42,7 +44,8 @@ export type ReplyCampaign = {
  * closed stamps the lead; anything they send after that stamp reopens it, so a closed
  * thread can never swallow a new message.
  */
-export async function replyThreads(campaignId?: string): Promise<ReplyThread[]> {
+export async function replyThreads(v: Viewer, campaignId?: string): Promise<ReplyThread[]> {
+  const scope = scopeEmail(v); // '' for an admin = every campaign
   const rows = (await sql`
     select l.id as lead_id, l.first_name, l.phone, l.email, l.reply_closed_at,
            c.id as campaign_id, c.name as campaign_name, c.gd_name, c.gd_email, c.created_by,
@@ -63,6 +66,7 @@ export async function replyThreads(campaignId?: string): Promise<ReplyThread[]> 
       ) m on true
      where t.last_in is not null
        and (${campaignId ?? null}::uuid is null or c.id = ${campaignId ?? null}::uuid)
+       and (${scope} = '' or c.created_by = ${scope} or c.gd_email = ${scope})
      order by t.last_at desc
      limit 1000`) as Record<string, unknown>[];
 
@@ -101,7 +105,8 @@ export async function replyThreads(campaignId?: string): Promise<ReplyThread[]> 
 }
 
 /** The campaigns that have replies, busiest-waiting first. */
-export async function replyCampaigns(): Promise<ReplyCampaign[]> {
+export async function replyCampaigns(v: Viewer): Promise<ReplyCampaign[]> {
+  const scope = scopeEmail(v);
   const rows = (await sql`
     select c.id, c.name, c.event_name, c.event_date, c.gd_name, c.gd_email, c.created_by,
            t.lead_id, l.phone, l.reply_closed_at, t.last_in, t.last_out, t.last_at
@@ -114,7 +119,8 @@ export async function replyCampaigns(): Promise<ReplyCampaign[]> {
                max(created_at)                                       as last_at
           from sms_messages where lead_id is not null group by lead_id
       ) t on t.lead_id = l.id
-     where t.last_in is not null`) as Record<string, unknown>[];
+     where t.last_in is not null
+       and (${scope} = '' or c.created_by = ${scope} or c.gd_email = ${scope})`) as Record<string, unknown>[];
 
   const byCampaign = new Map<string, ReplyCampaign>();
   const seen = new Set<string>();
@@ -159,6 +165,6 @@ function isoDate(v: unknown): string {
 }
 
 /** How many threads are waiting on us — the number on the sidebar. */
-export async function needsReplyCount(): Promise<number> {
-  return (await replyCampaigns()).reduce((n, c) => n + c.needs, 0);
+export async function needsReplyCount(v: Viewer): Promise<number> {
+  return (await replyCampaigns(v)).reduce((n, c) => n + c.needs, 0);
 }

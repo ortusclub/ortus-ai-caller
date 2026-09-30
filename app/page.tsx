@@ -3,7 +3,7 @@ import Shell from "@/components/shell";
 import SmsTracker from "@/components/sms-tracker";
 import { cachedSmsStats, type SmsStats } from "@/lib/sms-stats";
 import { smsQueue, type SmsQueue } from "@/lib/sms-queue";
-import { currentUserEmail } from "@/lib/auth";
+import { currentViewer } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import CampaignFilters from "@/components/campaign-filters";
 import CampaignTable from "@/components/campaign-table";
@@ -55,13 +55,14 @@ function pageHref(f: Filters, page: number) {
 }
 
 async function CampaignList({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const me = await currentUserEmail();
-  if (!me) return null;
+  const viewer = await currentViewer();
+  if (!viewer) return null;
+  const me = viewer.email;
   const f = readFilters(await searchParams);
   const pattern = `%${f.q.replace(/[\\%_]/g, (m) => "\\" + m)}%`;
-  const mine = f.mine ? me : "";
-
-  // "Mine" = campaigns you created, or where you're the GD.
+  // Everyone but an admin only ever sees their own campaigns, so the "Mine" toggle is
+  // theirs by default and only shown to admins.
+  const mine = viewer.admin ? (f.mine ? me : "") : me;
   const [counts, rows] = await Promise.all([
     sql`
       select c.status, count(*)::int as n from campaigns c
@@ -89,14 +90,14 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
   }
   const matching = f.status ? (statusCounts[f.status] ?? 0) : statusCounts.all;
   const pages = Math.max(1, Math.ceil(matching / PAGE_SIZE));
-  const filtered = Boolean(f.q || f.status || f.mine);
+  const filtered = Boolean(f.q || f.status || (viewer.admin && f.mine));
   const list = rows as Row[];
 
   // Cached only — the panel refreshes itself client-side so Twilio never blocks the page.
   let stats: SmsStats | null = null;
   let queue: SmsQueue = { count: 0, items: [] };
   try {
-    [stats, queue] = await Promise.all([cachedSmsStats().then((r) => r.value), smsQueue()]);
+    [stats, queue] = await Promise.all([cachedSmsStats().then((r) => r.value), smsQueue(viewer)]);
   } catch (e) {
     console.error("smsStats", e);
   }
@@ -136,7 +137,7 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
         <h2 className="display text-[2.4rem]">All campaigns</h2>
       </div>
 
-      <CampaignFilters counts={statusCounts} />
+      <CampaignFilters counts={statusCounts} admin={viewer.admin} />
 
       {list.length === 0 ? (
         <div className="card p-12 text-center text-gray text-[0.95rem]">

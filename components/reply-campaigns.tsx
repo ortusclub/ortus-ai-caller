@@ -6,7 +6,7 @@ import type { ReplyCampaign } from "@/lib/replies";
 import { spokenDate } from "@/lib/time";
 
 /** The campaigns that have replies. Each one opens its own inbox. */
-export default function ReplyCampaigns({ me }: { me: string }) {
+export default function ReplyCampaigns({ me, admin }: { me: string; admin: boolean }) {
   const [campaigns, setCampaigns] = useState<ReplyCampaign[] | null>(null);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
@@ -40,12 +40,17 @@ export default function ReplyCampaigns({ me }: { me: string }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        <button onClick={() => setMine(false)} className={`chip ${mine ? "" : "chip-active"}`}>
-          All campaigns
-        </button>
-        <button onClick={() => setMine(true)} className={`chip ${mine ? "chip-active" : ""}`}>
-          Mine
-        </button>
+        {/* Everyone else is already looking at nothing but their own campaigns. */}
+        {admin && (
+          <>
+            <button onClick={() => setMine(false)} className={`chip ${mine ? "" : "chip-active"}`}>
+              All campaigns
+            </button>
+            <button onClick={() => setMine(true)} className={`chip ${mine ? "chip-active" : ""}`}>
+              Mine
+            </button>
+          </>
+        )}
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}

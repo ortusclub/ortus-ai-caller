@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUserEmail } from "@/lib/auth";
+import { currentViewer, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
 import { cleanLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
 
@@ -10,10 +10,11 @@ export const maxDuration = 60;
  * started, the list is locked so call results and history stay intact.
  */
 export async function PUT(req: Request, ctx: RouteContext<"/api/campaigns/[id]/leads">) {
-  if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const viewer = await currentViewer();
+  if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
   const c = await getCampaign(id);
-  if (!c) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!c || !ownsCampaign(viewer, c)) return NextResponse.json({ error: "not found" }, { status: 404 });
   if (c.status !== "draft") {
     return NextResponse.json({ error: "The lead list can only be replaced before calling starts" }, { status: 409 });
   }

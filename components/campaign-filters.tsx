@@ -4,8 +4,12 @@ import { useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { STATUS_FILTERS } from "@/lib/options";
 
-/** Search box + status chips + "My campaigns" toggle. State lives in the URL (?q=&status=&mine=1). */
-export default function CampaignFilters({ counts }: { counts: Record<string, number> }) {
+/**
+ * Search box + status chips + "My campaigns" toggle. State lives in the URL
+ * (?q=&status=&mine=1). Only admins get the toggle — everyone else is already
+ * looking at nothing but their own campaigns.
+ */
+export default function CampaignFilters({ counts, admin }: { counts: Record<string, number>; admin: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -58,14 +62,16 @@ export default function CampaignFilters({ counts }: { counts: Record<string, num
             className="w-full rounded-full border border-hairline bg-card pl-10 pr-4 py-2.5 text-[0.9rem] focus:outline-none focus:border-ink"
           />
         </div>
-        <button
-          type="button"
-          aria-pressed={mine}
-          onClick={() => update({ mine: mine ? null : "1" })}
-          className={`chip !py-2.5 !px-5 ${mine ? "chip-active" : ""}`}
-        >
-          {mine ? "✓ " : ""}My campaigns
-        </button>
+        {admin && (
+          <button
+            type="button"
+            aria-pressed={mine}
+            onClick={() => update({ mine: mine ? null : "1" })}
+            className={`chip !py-2.5 !px-5 ${mine ? "chip-active" : ""}`}
+          >
+            {mine ? "✓ " : ""}My campaigns
+          </button>
+        )}
         {pending && <span className="label">Loading…</span>}
       </div>
       <div className="flex flex-wrap gap-2">

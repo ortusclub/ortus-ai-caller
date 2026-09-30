@@ -1,15 +1,18 @@
 import { after, NextResponse } from "next/server";
-import { currentUserEmail } from "@/lib/auth";
+import { currentViewer, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
 import { cachedDailySpend, dailySpend, DAILY_BUDGET_USD } from "@/lib/engine";
 import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]">) {
-  if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const viewer = await currentViewer();
+  if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "not found" }, { status: 404 });
   const campaign = await getCampaign(id);
-  if (!campaign) return NextResponse.json({ error: "not found" }, { status: 404 });
+  // Someone else's campaign reads as missing rather than forbidden — no reason to confirm
+  // it exists to a person who can't open it.
+  if (!campaign || !ownsCampaign(viewer, campaign)) return NextResponse.json({ error: "not found" }, { status: 404 });
   const leads = await sql`
     select id, position, first_name, phone, email, status, status_detail, call_id, call_attempt, voicemail_left_count,
            started_at, ended_at, ended_reason, summary, transcript, cost, lead_quality, corrected_email, callback_when,
@@ -50,9 +53,11 @@ const REQUIRED: (keyof Editable)[] = [
 /** Edit a campaign's details. Leads and call results are untouched; calls already made
  *  keep whatever Alex was told at the time. */
 export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]">) {
-  if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const viewer = await currentViewer();
+  if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
-  if (!(await getCampaign(id))) return NextResponse.json({ error: "not found" }, { status: 404 });
+  const existing = await getCampaign(id);
+  if (!existing || !ownsCampaign(viewer, existing)) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const body = (await req.json().catch(() => null)) as Editable | null;
   if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
