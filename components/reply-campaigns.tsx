@@ -54,7 +54,7 @@ export default function ReplyCampaigns({ me, admin }: { me: string; admin: boole
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search campaign, event, GD…"
+          placeholder={admin ? "Search campaign, event, GD…" : "Search campaign or event…"}
           className="field ml-auto w-full sm:w-72 !py-1"
           aria-label="Search campaigns"
         />
