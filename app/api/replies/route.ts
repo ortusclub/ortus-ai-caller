@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
 import { currentUserEmail } from "@/lib/auth";
-import { needsReplyCount, replyThreads } from "@/lib/replies";
+import { needsReplyCount, replyCampaigns, replyThreads } from "@/lib/replies";
 
-/** The replies inbox. `?count=1` returns only the badge number, for the sidebar. */
+/**
+ * The replies inbox. No parameters lists the campaigns that have replies;
+ * `?campaign=<id>` lists that campaign's conversations; `?count=1` is the sidebar badge.
+ */
 export async function GET(req: Request) {
   if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  if (new URL(req.url).searchParams.get("count")) {
-    return NextResponse.json({ needs: await needsReplyCount() });
-  }
-  const threads = await replyThreads();
+  const params = new URL(req.url).searchParams;
+  if (params.get("count")) return NextResponse.json({ needs: await needsReplyCount() });
+
+  const campaign = params.get("campaign");
+  if (!campaign) return NextResponse.json({ campaigns: await replyCampaigns() });
+
+  const threads = await replyThreads(campaign);
   return NextResponse.json({
     threads,
     counts: {

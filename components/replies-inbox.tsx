@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Conversation from "./conversation";
 import type { ReplyState, ReplyThread } from "@/lib/replies";
@@ -24,7 +23,7 @@ function ago(ts: string) {
 }
 
 /** Every lead who has texted back, with the thread open beside the list. */
-export default function RepliesInbox() {
+export default function RepliesInbox({ campaignId }: { campaignId: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<ReplyState>("needs");
@@ -34,14 +33,14 @@ export default function RepliesInbox() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/replies", { cache: "no-store" });
+      const res = await fetch(`/api/replies?campaign=${campaignId}`, { cache: "no-store" });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Could not load replies");
       setData(j);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [campaignId]);
 
   useEffect(() => {
     const t = setTimeout(load, 0);
@@ -61,7 +60,7 @@ export default function RepliesInbox() {
       .filter(
         (t) =>
           !needle ||
-          [t.first_name, t.phone, t.email, t.campaign_name, t.last_body].some((v) => v.toLowerCase().includes(needle)),
+          [t.first_name, t.phone, t.email, t.last_body].some((v) => v.toLowerCase().includes(needle)),
       );
   }, [data, tab, q]);
 
@@ -95,7 +94,7 @@ export default function RepliesInbox() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search name, number, campaign…"
+          placeholder="Search name, number, message…"
           className="field ml-auto w-full sm:w-72 !py-1"
           aria-label="Search conversations"
         />
@@ -131,7 +130,7 @@ export default function RepliesInbox() {
                       {t.last_body}
                     </div>
                     <div className="text-[0.62rem] uppercase tracking-[0.14em] text-gray-faint truncate mt-1.5">
-                      {t.campaign_name}
+                      {t.phone}
                     </div>
                   </button>
                 </li>
@@ -146,11 +145,7 @@ export default function RepliesInbox() {
               <div className="min-w-0">
                 <div className="display text-[1.5rem] tracking-[0.02em]">{open.first_name || open.phone}</div>
                 <div className="text-[0.78rem] text-gray truncate">
-                  {open.email || "no email"} ·{" "}
-                  <Link href={`/campaigns/${open.campaign_id}`} className="hover:text-gold">
-                    {open.campaign_name}
-                  </Link>
-                  {open.gd_name && ` · ${open.gd_name}`}
+                  {open.email || "no email"} · {open.phone}
                 </div>
               </div>
               <button
