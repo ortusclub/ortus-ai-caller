@@ -36,12 +36,18 @@ export const DEFAULT_SMS_TEMPLATE =
 // Budget (shared Vapi account → counts the sheet engine's spend as well)
 // ---------------------------------------------------------------------------
 
-export async function dailySpend(): Promise<number> {
+/** Cached figure only (may be stale, may be null). Never calls Vapi. */
+export async function cachedDailySpend(): Promise<{ value: number | null; stale: boolean }> {
   const cached = await kvGet("vapi_spend_today");
-  if (cached && Date.now() - new Date(cached.updated_at).getTime() < 60_000) {
-    const [day, amount] = cached.value.split("|");
-    if (day === startOfDayIn(BUDGET_TZ).toISOString()) return Number(amount);
-  }
+  if (!cached) return { value: null, stale: true };
+  const [day, amount] = cached.value.split("|");
+  if (day !== startOfDayIn(BUDGET_TZ).toISOString()) return { value: null, stale: true };
+  return { value: Number(amount), stale: Date.now() - new Date(cached.updated_at).getTime() > 60_000 };
+}
+
+export async function dailySpend(): Promise<number> {
+  const cached = await cachedDailySpend();
+  if (cached.value !== null && !cached.stale) return cached.value;
   const since = startOfDayIn(BUDGET_TZ);
   let amount: number;
   try {

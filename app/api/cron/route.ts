@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
-import { dispatch, pollInboundReplies, reconcileStaleCalls, retryWaitingSms } from "@/lib/engine";
+import { cachedDailySpend, dailySpend, dispatch, pollInboundReplies, reconcileStaleCalls, retryWaitingSms } from "@/lib/engine";
+import { cachedSmsStats, smsStats } from "@/lib/sms-stats";
 
 export const maxDuration = 60;
 
@@ -36,5 +37,25 @@ export async function GET(req: Request) {
   } catch (e) {
     result.repliesError = String(e);
   }
+
+  // Keep the dashboard figures warm: Twilio/Vapi lookups take seconds (sometimes tens of
+  // seconds), so pages should only ever read the cache.
+  try {
+    if ((await cachedSmsStats()).stale) {
+      await smsStats();
+      result.smsStatsRefreshed = true;
+    }
+  } catch (e) {
+    result.smsStatsError = String(e);
+  }
+  try {
+    if ((await cachedDailySpend()).stale) {
+      await dailySpend();
+      result.spendRefreshed = true;
+    }
+  } catch (e) {
+    result.spendError = String(e);
+  }
+
   return NextResponse.json(result);
 }

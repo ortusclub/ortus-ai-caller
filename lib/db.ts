@@ -90,6 +90,25 @@ export async function kvGet(key: string): Promise<{ value: string; updated_at: D
   return (rows[0] as { value: string; updated_at: Date }) ?? null;
 }
 
+/**
+ * Serve-stale-then-refresh cache. Returns the cached value straight away when it exists;
+ * `stale` says whether the caller should refresh it in the background (after the response).
+ * Nothing that talks to Twilio/Vapi should block a page render — those calls take seconds.
+ */
+export async function kvCached<T>(key: string, ttlMs: number): Promise<{ value: T | null; stale: boolean }> {
+  const row = await kvGet(key);
+  if (!row) return { value: null, stale: true };
+  try {
+    return { value: JSON.parse(row.value) as T, stale: Date.now() - new Date(row.updated_at).getTime() > ttlMs };
+  } catch {
+    return { value: null, stale: true };
+  }
+}
+
+export async function kvSetJson(key: string, value: unknown) {
+  await kvSet(key, JSON.stringify(value));
+}
+
 export async function kvSet(key: string, value: string) {
   await sql`insert into kv (key, value, updated_at) values (${key}, ${value}, now())
             on conflict (key) do update set value = excluded.value, updated_at = now()`;

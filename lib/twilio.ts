@@ -163,3 +163,21 @@ export async function placeMissedCall(to: string): Promise<string> {
   }
   return JSON.parse(text).sid;
 }
+
+/**
+ * Outbound message counts per Rome day from Twilio's usage records — one request for the
+ * whole week, instead of paging through thousands of messages.
+ */
+export async function dailyOutboundCounts(days: number): Promise<Record<string, number>> {
+  const { sid, auth } = creds();
+  const start = new Date(Date.now() - (days - 1) * 86400_000).toISOString().slice(0, 10);
+  const url =
+    `https://api.twilio.com/2010-04-01/Accounts/${sid}/Usage/Records/Daily.json?` +
+    new URLSearchParams({ Category: "sms-outbound", StartDate: start, PageSize: "50" });
+  const res = await fetch(url, { headers: { Authorization: auth }, cache: "no-store" });
+  if (!res.ok) throw new Error(`Twilio ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const data = await res.json();
+  const out: Record<string, number> = {};
+  for (const r of data.usage_records ?? []) out[r.start_date] = Number(r.count) || 0;
+  return out;
+}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Shell from "@/components/shell";
 import SmsTracker from "@/components/sms-tracker";
-import { smsStats, type SmsStats } from "@/lib/sms-stats";
+import { cachedSmsStats, type SmsStats } from "@/lib/sms-stats";
 import { currentUserEmail } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import CampaignFilters from "@/components/campaign-filters";
@@ -91,9 +91,10 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
   const filtered = Boolean(f.q || f.status || f.mine);
   const list = rows as Row[];
 
+  // Cached only — the panel refreshes itself client-side so Twilio never blocks the page.
   let stats: SmsStats | null = null;
   try {
-    stats = await smsStats();
+    stats = (await cachedSmsStats()).value;
   } catch (e) {
     console.error("smsStats", e);
   }
@@ -127,7 +128,7 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
         </div>
       </header>
 
-      {stats && <SmsTracker stats={stats} />}
+      <SmsTracker initial={stats} />
 
       <div className="flex items-center gap-4 mt-12 mb-5 pt-6 border-t" style={{ borderColor: "rgba(247,190,104,0.35)" }}>
         <h2 className="display text-[2.4rem]">All campaigns</h2>

@@ -1,7 +1,7 @@
-import { kvGet, kvSet } from "./db";
-import { startOfDayIn } from "./time";
+import { kvCached, kvGet, kvSet, kvSetJson } from "./db";
 import {
   accountWindow,
+  dailyOutboundCounts,
   fromNumber,
   outboundSince,
   SMS_ACCOUNT_LIMIT,
@@ -28,21 +28,25 @@ export type SmsStats = {
 const dayKey = (d: Date) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: SMS_DAY_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
-/** Cached for 60s so page loads don't hammer Twilio. */
+const STATS_TTL_MS = 60_000;
+
+/** Cached value (may be stale) + whether a refresh is due. Never calls Twilio. */
+export async function cachedSmsStats() {
+  return kvCached<SmsStats>("sms_stats", STATS_TTL_MS);
+}
+
+/** Cached if fresh, otherwise recomputed. Talks to Twilio, so keep it off render paths. */
 export async function smsStats(): Promise<SmsStats | null> {
   if (!twilioConfigured()) return null;
-  const cached = await kvGet("sms_stats");
-  if (cached && Date.now() - new Date(cached.updated_at).getTime() < 60_000) {
-    return JSON.parse(cached.value) as SmsStats;
-  }
+  const { value, stale } = await cachedSmsStats();
+  if (value && !stale) return value;
 
   const now = new Date();
   const from = fromNumber();
-  const since7 = startOfDayIn(SMS_DAY_TZ, new Date(now.getTime() - 6 * 86400_000));
-  const all = await outboundSince(since7);
-
+  // Only the rolling window needs the message list (for the per-number split); the 7-day
+  // history comes from Twilio's usage records, which is one request instead of a week of pages.
   const windowStart = new Date(now.getTime() - SMS_WINDOW_HOURS * 3600_000);
-  const inWindow = all.filter((m) => new Date(m.date_sent ?? m.date_created) > windowStart);
+  const [inWindow, usage] = await Promise.all([outboundSince(windowStart), dailyOutboundCounts(7)]);
   const accepted = inWindow.filter(wasAccepted);
   const byNumber: Record<string, number> = {};
   for (const m of accepted) byNumber[m.from] = (byNumber[m.from] ?? 0) + 1;
@@ -50,13 +54,13 @@ export async function smsStats(): Promise<SmsStats | null> {
   const days = new Map<string, { date: string; total: number; ours: number; failed: number }>();
   for (let i = 6; i >= 0; i--) {
     const key = dayKey(new Date(now.getTime() - i * 86400_000));
-    days.set(key, { date: key, total: 0, ours: 0, failed: 0 });
+    days.set(key, { date: key, total: usage[key] ?? 0, ours: 0, failed: 0 });
   }
-  for (const m of all) {
+  // "ours" and "failed" are only known for the messages we listed (the last 24h).
+  for (const m of inWindow) {
     if (!wasAccepted(m)) continue;
     const bucket = days.get(dayKey(new Date(m.date_sent ?? m.date_created)));
     if (!bucket) continue;
-    bucket.total++;
     if (m.from === from) bucket.ours++;
     if (m.status === "failed" || m.status === "undelivered") bucket.failed++;
   }
@@ -71,7 +75,7 @@ export async function smsStats(): Promise<SmsStats | null> {
     days: [...days.values()],
     updatedAt: now.toISOString(),
   };
-  await kvSet("sms_stats", JSON.stringify(stats));
+  await kvSetJson("sms_stats", stats);
   return stats;
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SmsStats } from "@/lib/sms-stats";
 
 // Monochrome like the Outreach deck: ink bars, gold marks "today" (the active item).
@@ -20,9 +20,33 @@ function dayLabel(iso: string) {
   };
 }
 
-export default function SmsTracker({ stats }: { stats: SmsStats }) {
+export default function SmsTracker({ initial }: { initial: SmsStats | null }) {
+  const [stats, setStats] = useState<SmsStats | null>(initial);
   const [hover, setHover] = useState<number | null>(null);
   const [showTable, setShowTable] = useState(false);
+
+  // Fetch (or refresh) after paint — a cold rebuild takes several seconds at Twilio.
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/sms-stats")
+      .then((r) => r.json())
+      .then((j) => {
+        if (alive && j.stats) setStats(j.stats);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!stats) {
+    return (
+      <section className="card px-[26px] py-[22px]">
+        <div className="text-[0.78rem] font-semibold uppercase tracking-[0.26em]">Twilio SMS limit</div>
+        <p className="label mt-3">Loading…</p>
+      </section>
+    );
+  }
 
   const used = stats.window.total;
   const ours = stats.window.ours;

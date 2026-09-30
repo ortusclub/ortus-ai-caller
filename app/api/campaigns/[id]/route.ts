@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { currentUserEmail } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
-import { dailySpend, DAILY_BUDGET_USD } from "@/lib/engine";
+import { cachedDailySpend, dailySpend, DAILY_BUDGET_USD } from "@/lib/engine";
 import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]">) {
@@ -15,9 +15,12 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]"
            started_at, ended_at, ended_reason, summary, transcript, cost, lead_quality, corrected_email, callback_when,
            sms_status, sms_body, sms_sent_at, last_reply, last_reply_at
     from leads where campaign_id = ${id} order by position`;
+  // Cached only; a cold Vapi lookup takes seconds and this route is polled every 5s.
   let spend: number | null = null;
   try {
-    spend = await dailySpend();
+    const cached = await cachedDailySpend();
+    spend = cached.value;
+    if (cached.stale) after(() => dailySpend().catch((e) => console.error("dailySpend refresh", e)));
   } catch {}
   return NextResponse.json({ campaign, leads, budget: { spend, limit: DAILY_BUDGET_USD } });
 }
