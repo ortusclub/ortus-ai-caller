@@ -307,16 +307,11 @@ export default function SmsTracker({
           <span className="tag" style={{ color: barOurs }} title="The number this app sends from">
             {stats.from} · {ours} · this app
           </span>
-          {otherNumbers.slice(0, 3).map(([n, c]) => (
+          {otherNumbers.map(([n, c]) => (
             <span key={n} className="tag text-gray">
               {n} · {c}
             </span>
           ))}
-          {otherNumbers.length > 3 && (
-            <span className="tag text-gray" title={otherNumbers.map(([n, c]) => `${n} (${c})`).join(", ")}>
-              +{otherNumbers.length - 3} more
-            </span>
-          )}
           {otherNumbers.length === 0 && <span className="text-[0.75rem] text-gray">No other numbers sending.</span>}
       </div>
     </section>
