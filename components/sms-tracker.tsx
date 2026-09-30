@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import type { SmsStats } from "@/lib/sms-stats";
+import type { SmsQueue } from "@/lib/sms-queue";
 
 // Monochrome like the Outreach deck: ink bars, gold marks "today" (the active item).
 // Meter fill turns warn/red near the cap; status always carries an icon + label.
@@ -21,6 +23,14 @@ function whenLabel(iso: string): string {
   return `${time} · in ${h ? `${h}h ` : ""}${mins % 60}m`;
 }
 
+/** "2h 10m ago" */
+function whenSince(iso: string): string {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 1) return "just now";
+  const h = Math.floor(mins / 60);
+  return `${h ? `${h}h ` : ""}${mins % 60}m ago`;
+}
+
 function dayLabel(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -30,8 +40,16 @@ function dayLabel(iso: string) {
   };
 }
 
-export default function SmsTracker({ initial }: { initial: SmsStats | null }) {
+export default function SmsTracker({
+  initial,
+  initialQueue,
+}: {
+  initial: SmsStats | null;
+  initialQueue: SmsQueue;
+}) {
   const [stats, setStats] = useState<SmsStats | null>(initial);
+  const [queue, setQueue] = useState<SmsQueue>(initialQueue);
+  const [showQueue, setShowQueue] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [showTable, setShowTable] = useState(false);
 
@@ -41,7 +59,9 @@ export default function SmsTracker({ initial }: { initial: SmsStats | null }) {
     fetch("/api/sms-stats")
       .then((r) => r.json())
       .then((j) => {
-        if (alive && j.stats) setStats(j.stats);
+        if (!alive) return;
+        if (j.stats) setStats(j.stats);
+        if (j.queue) setQueue(j.queue);
       })
       .catch(() => {});
     return () => {
@@ -152,6 +172,31 @@ export default function SmsTracker({ initial }: { initial: SmsStats | null }) {
               Nothing resets at a set time: each text frees its slot {stats.windowHours}h after it was sent
               {stats.nextSlotAt && headroom > 0 ? `, the next one at ${whenLabel(stats.nextSlotAt)}` : ""}.
             </p>
+
+            {queue.count > 0 && (
+              <div className="mt-3 pt-3 border-t border-hairline">
+                <button onClick={() => setShowQueue(!showQueue)} className="chip">
+                  {showQueue ? "Hide" : "Show"} queue · {queue.count} waiting
+                </button>
+                {showQueue && (
+                  <ul className="mt-3 space-y-1.5 max-h-48 overflow-auto">
+                    {queue.items.map((q) => (
+                      <li key={q.id} className="flex flex-wrap items-baseline gap-x-2 text-[0.78rem]">
+                        <Link href={`/campaigns/${q.campaign_id}`} className="hover:text-gold">
+                          <b>{q.first_name || q.phone}</b>
+                        </Link>
+                        <span className="text-gray">{q.phone}</span>
+                        <span className="text-gray-faint">· {q.campaign_name}</span>
+                        <span className="text-gray-faint ml-auto">waiting since {whenSince(q.waiting_since)}</span>
+                      </li>
+                    ))}
+                    {queue.count > queue.items.length && (
+                      <li className="label">+{queue.count - queue.items.length} more</li>
+                    )}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
 
           {(stats.rejectedInWindow > 0 || otherNumbers.length > 0) && (

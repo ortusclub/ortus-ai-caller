@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { currentUserEmail } from "@/lib/auth";
 import { cachedSmsStats, smsStats } from "@/lib/sms-stats";
+import { smsQueue } from "@/lib/sms-queue";
 
 export const maxDuration = 60;
 
@@ -10,14 +11,15 @@ export const maxDuration = 60;
  */
 export async function GET() {
   if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const { value, stale } = await cachedSmsStats();
+  // The queue lives in our own database, so it's always read fresh.
+  const [{ value, stale }, queue] = await Promise.all([cachedSmsStats(), smsQueue()]);
   if (value) {
     if (stale) after(() => smsStats().catch((e) => console.error("smsStats refresh", e)));
-    return NextResponse.json({ stats: value, stale });
+    return NextResponse.json({ stats: value, queue, stale });
   }
   try {
-    return NextResponse.json({ stats: await smsStats(), stale: false });
+    return NextResponse.json({ stats: await smsStats(), queue, stale: false });
   } catch (e) {
-    return NextResponse.json({ stats: null, error: e instanceof Error ? e.message : String(e) });
+    return NextResponse.json({ stats: null, queue, error: e instanceof Error ? e.message : String(e) });
   }
 }
