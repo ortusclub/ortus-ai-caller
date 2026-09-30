@@ -176,6 +176,11 @@ export default function SmsTracker({
                 <>Queued texts go out as soon as the window frees up.</>
               )}
             </p>
+            {stats.rejectedInWindow > 0 && (
+              <p className="mt-1.5 text-[0.75rem]" style={{ color: "var(--warn)" }}>
+                Twilio rejected {stats.rejectedInWindow} message{stats.rejectedInWindow === 1 ? "" : "s"} in this window.
+              </p>
+            )}
             <p className="mt-1 text-[0.72rem] text-gray">
               Nothing resets at a set time: each text frees its slot {stats.windowHours}h after it was sent
               {stats.nextSlotAt && headroom > 0 ? `, the next one at ${whenLabel(stats.nextSlotAt)}` : ""}.
@@ -302,11 +307,6 @@ export default function SmsTracker({
           <span className="tag" style={{ color: barOurs }} title="The number this app sends from">
             {stats.from} · {ours} · this app
           </span>
-          {stats.rejectedInWindow > 0 && (
-            <span className="tag" style={{ color: "var(--warn)" }}>
-              {stats.rejectedInWindow} rejected by Twilio
-            </span>
-          )}
           {otherNumbers.slice(0, 3).map(([n, c]) => (
             <span key={n} className="tag text-gray">
               {n} · {c}
