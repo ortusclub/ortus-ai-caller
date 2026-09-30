@@ -83,7 +83,9 @@ export function campaignToValues(c: Campaign): CampaignValues {
 
 /** Co-host is the only optional field. */
 export function isComplete(f: CampaignValues): boolean {
-  return Object.entries(f).every(([k, v]) => k === "clientName" || String(v).trim());
+  // clientName is optional; gdEmail isn't typed at all any more (the server fills it in
+  // from the signed-in account), so an older campaign without one can still be saved.
+  return Object.entries(f).every(([k, v]) => k === "clientName" || k === "gdEmail" || String(v).trim());
 }
 
 /** The assistant list from Vapi (already filtered to the "Web App" ones). */
@@ -192,8 +194,13 @@ export default function CampaignFields({
           <Field label="GD" hint="The person whose invite Alex follows up on">
             <input className={input} value={f.gdName} onChange={set("gdName")} required />
           </Field>
-          <Field label="GD Email" hint="SMS replies and results notifications go here">
-            <input type="email" className={input} value={f.gdEmail} onChange={set("gdEmail")} required />
+          {/* Fixed to the signed-in account: it decides who owns the campaign and where
+              replies land, so a typo here would hand it to nobody. */}
+          <Field label="GD Email" hint="Your Ortus account — replies and results come back to you">
+            <div className={`${input} flex items-center gap-2 text-gray`}>
+              <span className="truncate">{f.gdEmail || "—"}</span>
+              <span className="ml-auto text-[0.6rem] uppercase tracking-[0.16em] text-gray-faint">Locked</span>
+            </div>
           </Field>
           <Field label="GD Pronouns" hint="How Alex refers to the GD on the call">
             <select className={input} value={f.gdPronouns} onChange={set("gdPronouns")} required>

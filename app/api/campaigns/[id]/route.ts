@@ -37,7 +37,6 @@ type Editable = {
   eventTime: string;
   eventFormat: string;
   gdName: string;
-  gdEmail: string;
   gdPronouns: string;
   targetAudience: string;
   expectedGuests: string;
@@ -46,7 +45,7 @@ type Editable = {
 };
 
 const REQUIRED: (keyof Editable)[] = [
-  "name", "eventName", "eventVenue", "eventCity", "eventDate", "eventTime", "eventFormat", "gdName", "gdEmail",
+  "name", "eventName", "eventVenue", "eventCity", "eventDate", "eventTime", "eventFormat", "gdName",
   "gdPronouns", "targetAudience", "expectedGuests", "eventContext",
 ];
 
@@ -67,8 +66,6 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]
     return NextResponse.json({ error: "Event date must be yyyy-mm-dd" }, { status: 400 });
   if (!/^\d{2}:\d{2}$/.test(body.eventTime))
     return NextResponse.json({ error: "Event time must be HH:MM" }, { status: 400 });
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.gdEmail))
-    return NextResponse.json({ error: "GD email is not valid" }, { status: 400 });
   if (!PRONOUNS.includes(body.gdPronouns))
     return NextResponse.json({ error: "GD pronouns must be He/Him, She/Her or They/Them" }, { status: 400 });
 
@@ -78,7 +75,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]
       name = ${t(body.name)}, event_name = ${t(body.eventName)}, event_venue = ${t(body.eventVenue)},
       event_city = ${t(body.eventCity)}, event_date = ${body.eventDate}, event_time = ${body.eventTime},
       event_format = ${t(body.eventFormat)}, gd_name = ${t(body.gdName)},
-      gd_email = ${t(body.gdEmail).toLowerCase()}, gd_pronouns = ${body.gdPronouns},
+      gd_pronouns = ${body.gdPronouns},
       target_audience = ${t(body.targetAudience)}, expected_guests = ${normalizeGuestRange(t(body.expectedGuests))},
       client_name = ${t(body.clientName)}, event_context = ${t(body.eventContext)}
     where id = ${id}`;
