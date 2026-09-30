@@ -374,9 +374,9 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
                 <th>Phone</th>
                 <th>Status</th>
                 <th>Quality</th>
-                <th>Outcome</th>
+                <th className="w-[34%]">Outcome</th>
                 <th>SMS</th>
-                <th>Reply</th>
+                <th className="w-[15%]">Reply</th>
               </tr>
             </thead>
             <tbody>
@@ -478,18 +478,18 @@ function LeadRow({
             </span>
           )}
         </td>
-        <td className="text-[0.78rem] max-w-sm">
+        <td className="text-[0.78rem]">
           {l.status_detail || l.summary ? (
-            <div className="line-clamp-2 text-gray">{l.status_detail || l.summary}</div>
+            <div className="line-clamp-3 text-gray">{l.status_detail || l.summary}</div>
           ) : (
-            <div className="line-clamp-2 text-gray-faint italic">
+            <div className="line-clamp-3 text-gray-faint italic">
               {outcomeFallback(l.ended_reason ?? "", l.transcript)}
             </div>
           )}
         </td>
         <td className="text-[0.75rem] whitespace-nowrap">{l.sms_status}</td>
-        <td className="text-[0.78rem] max-w-48">
-          <div className="line-clamp-2">{l.last_reply}</div>
+        <td className="text-[0.78rem]">
+          <div className="line-clamp-3">{l.last_reply}</div>
         </td>
       </tr>
       {open && (
