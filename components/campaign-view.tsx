@@ -6,6 +6,7 @@ import StatusBadge, { LeadStatus } from "./status-badge";
 import LaunchPanel from "./launch-panel";
 import CsvUpload, { type UploadLead } from "./csv-upload";
 import CampaignFields, { campaignToValues, isComplete, type CampaignValues } from "./campaign-fields";
+import Conversation from "./conversation";
 import type { Campaign, Lead } from "@/lib/db";
 import { spokenDate, spokenTime } from "@/lib/time";
 import { outcomeFallback } from "@/lib/status";
@@ -386,6 +387,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
                   lead={l}
                   open={open === l.id}
                   onToggle={() => setOpen(open === l.id ? null : l.id)}
+                  onSent={load}
                   picked={picked.has(l.id)}
                   onPick={
                     RECALLABLE(l.status)
@@ -439,12 +441,14 @@ function LeadRow({
   lead: l,
   open,
   onToggle,
+  onSent,
   picked,
   onPick,
 }: {
   lead: Lead;
   open: boolean;
   onToggle: () => void;
+  onSent: () => void;
   picked: boolean;
   onPick?: () => void;
 }) {
@@ -528,16 +532,7 @@ function LeadRow({
                 </pre>
               </Section>
             )}
-            {l.sms_body && (
-              <Section title="SMS">
-                <p className="text-[0.8rem]">{l.sms_body}</p>
-              </Section>
-            )}
-            {l.last_reply && (
-              <Section title={`Latest reply${l.last_reply_at ? ` · ${fmt(l.last_reply_at)}` : ""}`}>
-                <p>{l.last_reply}</p>
-              </Section>
-            )}
+            <Conversation leadId={l.id} phone={l.phone} onSent={onSent} />
             {!l.summary && !l.transcript && !l.status_detail && <p className="label">No call data yet</p>}
             {l.status_detail && <p className="text-[0.8rem] text-bad">{l.status_detail}</p>}
           </td>

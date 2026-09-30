@@ -12,6 +12,7 @@ import {
 import { smsBlockedCountry } from "./phone";
 import { mailerConfigured, sendMail } from "./mail";
 import {
+  canTextFrom,
   placeMissedCall,
   sendSms,
   SMS_GAP_DAYS,
@@ -116,7 +117,7 @@ export async function testCall(opts: {
 
   let callId = "";
   if (opts.callMode === "missed_call") {
-    callId = await placeMissedCall(opts.phone);
+    callId = await placeMissedCall(opts.phone, c.sms_from_number || undefined);
   } else {
     const call = await createCall({
       assistantId: opts.assistantId,
@@ -139,15 +140,18 @@ export async function testCall(opts: {
       event_date: spokenDate(c.event_date),
       host_name: c.gd_name,
     });
+    const from = c.sms_from_number || undefined;
     const blocked = smsBlockedCountry(opts.phone);
+    const allowed = canTextFrom(from ?? "", opts.phone);
     if (blocked) sms = `skipped — SMS not supported in ${blocked}`;
+    else if (allowed !== true) sms = `skipped — ${allowed}`;
     else if (!twilioConfigured()) sms = "skipped — Twilio not configured";
     else {
       const capacity = await smsCapacity();
       // A test skips the 2-day dedup (it's your own number) but not Twilio's account limit.
       if (!capacity.ok) sms = `skipped — Twilio limit full (${capacity.used}/${capacity.limit})`;
       else {
-        await sendSms(opts.phone, body);
+        await sendSms(opts.phone, body, from);
         await noteSmsSent();
         sms = "sent";
       }
@@ -228,7 +232,7 @@ export async function dispatch(campaignId: string): Promise<void> {
       try {
         if (c.call_mode === "missed_call") {
           // No AI: ring briefly through Twilio so they see a missed call, then text.
-          const sid = await placeMissedCall(lead.phone);
+          const sid = await placeMissedCall(lead.phone, c.sms_from_number || undefined);
           const done = (await sql`
             update leads set call_id = ${sid}, status = 'Missed Call', ended_at = now(), updated_at = now()
             where id = ${lead.id} returning *`) as Lead[];
@@ -366,6 +370,7 @@ async function sendFollowupSms(lead: Lead) {
   if (!c || !c.sms_enabled || !c.sms_template.trim()) return;
   const set = (s: string, body = "") =>
     sql`update leads set sms_status = ${s}, sms_body = ${body}, updated_at = now() where id = ${lead.id}`;
+  const from = c.sms_from_number || undefined;
 
   const body = renderTemplate(c.sms_template, {
     prospect_name: lead.first_name || "there",
@@ -379,15 +384,17 @@ async function sendFollowupSms(lead: Lead) {
   if (!twilioConfigured()) return set("❌ SMS not configured", body);
   const blocked = smsBlockedCountry(lead.phone);
   if (blocked) return set(`⏭️ Skipped (SMS not supported in ${blocked})`, body);
+  const allowed = canTextFrom(from ?? "", lead.phone);
+  if (allowed !== true) return set(`⏭️ Skipped (${allowed})`, body);
   try {
-    if (await textedRecently(lead.phone)) return set(`🔁 Already texted (${SMS_GAP_DAYS}d)`, body);
+    if (await textedRecently(lead.phone, from)) return set(`🔁 Already texted (${SMS_GAP_DAYS}d)`, body);
     // Twilio's cap is account-wide over a rolling 24h; wait rather than burn the attempt.
     const capacity = await smsCapacity();
     if (!capacity.ok) return set(SMS_WAITING, body);
-    const sid = await sendSms(lead.phone, body);
+    const sid = await sendSms(lead.phone, body, from);
     await noteSmsSent();
-    await sql`insert into sms_messages (twilio_sid, direction, phone, body, lead_id)
-              values (${sid}, 'outbound', ${lead.phone}, ${body}, ${lead.id}) on conflict do nothing`;
+    await sql`insert into sms_messages (twilio_sid, direction, phone, body, lead_id, from_number)
+              values (${sid}, 'outbound', ${lead.phone}, ${body}, ${lead.id}, ${from ?? ""}) on conflict do nothing`;
     await sql`update leads set sms_status = '✅ SMS Sent', sms_body = ${body}, sms_sent_at = now(), updated_at = now()
               where id = ${lead.id}`;
   } catch (e) {
@@ -418,14 +425,18 @@ export async function retryWaitingSms(limit = 25): Promise<number> {
       continue;
     }
     try {
-      if (await textedRecently(lead.phone)) {
+      const campaignFrom = (await sql`select sms_from_number from campaigns where id = ${lead.campaign_id}`)[0] as
+        | { sms_from_number: string }
+        | undefined;
+      const retryFrom = campaignFrom?.sms_from_number || undefined;
+      if (await textedRecently(lead.phone, retryFrom)) {
         await sql`update leads set sms_status = ${`🔁 Already texted (${SMS_GAP_DAYS}d)`}, updated_at = now() where id = ${lead.id}`;
         continue;
       }
-      const sid = await sendSms(lead.phone, body);
+      const sid = await sendSms(lead.phone, body, retryFrom);
       await noteSmsSent();
-      await sql`insert into sms_messages (twilio_sid, direction, phone, body, lead_id)
-                values (${sid}, 'outbound', ${lead.phone}, ${body}, ${lead.id}) on conflict do nothing`;
+      await sql`insert into sms_messages (twilio_sid, direction, phone, body, lead_id, from_number)
+                values (${sid}, 'outbound', ${lead.phone}, ${body}, ${lead.id}, ${retryFrom ?? ""}) on conflict do nothing`;
       await sql`update leads set sms_status = '✅ SMS Sent (queued)', sms_sent_at = now(), updated_at = now()
                 where id = ${lead.id}`;
       sent++;
@@ -537,8 +548,10 @@ export async function pollInboundReplies(): Promise<number> {
     const lead = (await sql`select id from leads where phone = ${m.from} order by updated_at desc limit 1`)[0] as
       | { id: string }
       | undefined;
-    const ins = await sql`insert into sms_messages (twilio_sid, direction, phone, body, lead_id, created_at)
-                          values (${m.sid}, 'inbound', ${m.from}, ${m.body}, ${lead?.id ?? null}, ${at.toISOString()})
+    // from_number on an inbound row is the number of ours they replied to.
+    const ins = await sql`insert into sms_messages (twilio_sid, direction, phone, body, lead_id, from_number, created_at)
+                          values (${m.sid}, 'inbound', ${m.from}, ${m.body}, ${lead?.id ?? null}, ${m.to ?? ""},
+                                  ${at.toISOString()})
                           on conflict (twilio_sid) do nothing returning id`;
     if (ins.length && lead) {
       await sql`update leads set last_reply = ${m.body}, last_reply_at = ${at.toISOString()}, updated_at = now()

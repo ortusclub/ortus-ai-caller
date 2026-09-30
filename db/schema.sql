@@ -107,3 +107,10 @@ alter table campaigns add column if not exists client_name text not null default
 
 -- 2026-09-30: 'ai' = Vapi assistant call, 'missed_call' = Twilio ring-and-hang-up + text
 alter table campaigns add column if not exists call_mode text not null default 'ai';
+
+-- 2026-09-30: two-way SMS
+alter table campaigns add column if not exists sms_from_number text not null default '';
+alter table sms_messages add column if not exists sent_by text not null default '';
+alter table sms_messages add column if not exists status text not null default '';
+alter table sms_messages add column if not exists from_number text not null default '';
+create index if not exists sms_lead_idx on sms_messages (lead_id, created_at);

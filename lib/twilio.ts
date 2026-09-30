@@ -102,15 +102,16 @@ export async function accountWindow(): Promise<SmsWindow> {
   return { total: accepted.length, ours: byNumber[from] ?? 0, byNumber, since: since.toISOString() };
 }
 
-export async function textedRecently(to: string): Promise<boolean> {
-  const { from } = creds();
+export async function textedRecently(to: string, fromOverride?: string): Promise<boolean> {
+  const from = fromOverride || creds().from;
   const since = new Date(Date.now() - (SMS_GAP_DAYS - 1) * 86400_000);
   const msgs = await listMessages({ From: from, To: to, "DateSent>": utcDate(since) }, 1);
   return msgs.length > 0;
 }
 
-export async function sendSms(to: string, body: string): Promise<string> {
-  const { sid, from, auth } = creds();
+export async function sendSms(to: string, body: string, fromOverride?: string): Promise<string> {
+  const { sid, from: fallback, auth } = creds();
+  const from = fromOverride || fallback;
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
     method: "POST",
     headers: { Authorization: auth, "Content-Type": "application/x-www-form-urlencoded" },
@@ -128,11 +129,21 @@ export async function sendSms(to: string, body: string): Promise<string> {
   return JSON.parse(text).sid;
 }
 
-/** Inbound replies to our number since the given time. */
+/**
+ * Inbound replies since the given time, to every number a campaign can send from —
+ * a reply comes back to whichever number texted the lead, not always the default one.
+ */
 export async function inboundSince(since: Date): Promise<TwilioMessage[]> {
   const { from } = creds();
-  const msgs = await listMessages({ To: from, "DateSent>": utcDate(since) }, 2);
-  return msgs.filter((m) => m.direction === "inbound" && new Date(m.date_sent ?? m.date_created) > since);
+  const numbers = [...new Set([from, ...ALLOWED_SMS_NUMBERS])];
+  const pages = await Promise.all(
+    numbers.map((to) => listMessages({ To: to, "DateSent>": utcDate(since) }, 2).catch(() => [] as TwilioMessage[])),
+  );
+  const seen = new Set<string>();
+  return pages
+    .flat()
+    .filter((m) => m.direction === "inbound" && new Date(m.date_sent ?? m.date_created) > since)
+    .filter((m) => !seen.has(m.sid) && seen.add(m.sid));
 }
 
 /**
@@ -140,8 +151,9 @@ export async function inboundSince(since: Date): Promise<TwilioMessage[]> {
  * they just see a missed call. <Hangup/> also drops it instantly if they do pick up.
  * Returns the Twilio call SID.
  */
-export async function placeMissedCall(to: string): Promise<string> {
-  const { sid, from, auth } = creds();
+export async function placeMissedCall(to: string, fromOverride?: string): Promise<string> {
+  const { sid, from: fallback, auth } = creds();
+  const from = fromOverride || fallback;
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
     method: "POST",
     headers: { Authorization: auth, "Content-Type": "application/x-www-form-urlencoded" },
@@ -180,4 +192,52 @@ export async function dailyOutboundCounts(days: number): Promise<Record<string, 
   const out: Record<string, number> = {};
   for (const r of data.usage_records ?? []) out[r.start_date] = Number(r.count) || 0;
   return out;
+}
+
+/** A number on the account that can send texts. */
+export type SmsNumber = { phone: string; label: string; ukOnly: boolean };
+
+/**
+ * The UK number is registered for domestic traffic only, so it can text +44 numbers
+ * and nothing else — the same rule the sheet spells out in its red notes box.
+ */
+export function ukOnlyNumber(phone: string): boolean {
+  return phone.replace(/\D/g, "").startsWith("44");
+}
+
+export function canTextFrom(from: string, to: string): true | string {
+  if (ukOnlyNumber(from) && !to.replace(/\D/g, "").startsWith("44")) {
+    return "the UK number can only text UK (+44) numbers";
+  }
+  return true;
+}
+
+/**
+ * The account has a dozen SMS-capable numbers, but several belong to individuals. The
+ * picker offers the same three the sheet's dropdown does, overridable with SMS_NUMBERS.
+ */
+export const ALLOWED_SMS_NUMBERS = (process.env.SMS_NUMBERS || "+14159697673,+12242316740,+447723449423")
+  .split(",")
+  .map((n) => n.trim())
+  .filter(Boolean);
+
+/** SMS-capable numbers on the account, for the per-campaign picker. */
+export async function listSmsNumbers(): Promise<SmsNumber[]> {
+  const { sid, auth } = creds();
+  const res = await fetch(
+    `https://api.twilio.com/2010-04-01/Accounts/${sid}/IncomingPhoneNumbers.json?PageSize=100`,
+    { headers: { Authorization: auth }, cache: "no-store" },
+  );
+  if (!res.ok) throw new Error(`Twilio ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const data = await res.json();
+  return (data.incoming_phone_numbers ?? [])
+    .filter((n: { capabilities?: { sms?: boolean }; phone_number: string }) =>
+      Boolean(n.capabilities?.sms) && ALLOWED_SMS_NUMBERS.includes(n.phone_number),
+    )
+    .map((n: { phone_number: string; friendly_name: string }) => ({
+      phone: n.phone_number,
+      label: n.friendly_name,
+      ukOnly: ukOnlyNumber(n.phone_number),
+    }))
+    .sort((a: SmsNumber, b: SmsNumber) => a.phone.localeCompare(b.phone));
 }

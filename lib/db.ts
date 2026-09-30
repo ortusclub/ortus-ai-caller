@@ -34,6 +34,7 @@ export type Campaign = {
   concurrency: number;
   sms_enabled: boolean;
   sms_template: string;
+  sms_from_number: string;
   calls_this_run: number;
   started_at: string | null;
   started_by: string | null;

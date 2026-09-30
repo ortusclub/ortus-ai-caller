@@ -11,6 +11,7 @@ type Body = {
   action: "start" | "pause" | "resume" | "stop" | "retry" | "delete";
   callMode?: "ai" | "missed_call";
   leadIds?: string[];
+  smsFromNumber?: string;
   assistantId?: string;
   assistantName?: string;
   timezone?: string;
@@ -84,6 +85,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
                   assistant_id = ${assistantId}, assistant_name = ${assistantName}, timezone = ${tz},
                   concurrency = 1, sms_enabled = ${Boolean(body.smsEnabled)},
                   sms_template = ${String(body.smsTemplate ?? "").slice(0, 1000)},
+                  sms_from_number = ${String(body.smsFromNumber ?? c.sms_from_number ?? "")},
                   calls_this_run = 0, started_at = now(), started_by = ${email}, dispatch_lock = null
                 where id = ${id}`;
       after(() => dispatch(id));

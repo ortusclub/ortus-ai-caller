@@ -22,6 +22,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
     phone?: string;
     email?: string;
     callMode?: "ai" | "missed_call";
+    smsFromNumber?: string;
     assistantId?: string;
     smsEnabled?: boolean;
     smsTemplate?: string;
@@ -37,7 +38,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
 
   try {
     const result = await testCall({
-      campaign,
+      // Use the number currently chosen on screen, not whatever was last saved.
+      campaign: { ...campaign, sms_from_number: body.smsFromNumber || campaign.sms_from_number },
       callMode,
       assistantId,
       firstName: String(body.firstName ?? "").trim(),

@@ -16,7 +16,10 @@ const TIMEZONES = [
 
 const VARS = ["prospect_name", "event_name", "event_city", "event_venue", "event_date", "host_name", "caller_name"];
 
+type SmsNumber = { phone: string; label: string; ukOnly: boolean };
+
 export type LaunchConfig = {
+  smsFromNumber: string;
   callMode: "ai" | "missed_call";
   assistantId: string;
   assistantName: string;
@@ -48,11 +51,29 @@ export default function LaunchPanel({
   const [smsEnabled, setSmsEnabled] = useState(mode === "start" ? true : campaign.sms_enabled);
   const [smsTemplate, setSmsTemplate] = useState(campaign.sms_template || defaultSmsTemplate);
   const [now, setNow] = useState(() => new Date());
+  const [numbers, setNumbers] = useState<SmsNumber[]>([]);
+  const [numberDefault, setNumberDefault] = useState("");
+  const [smsFrom, setSmsFrom] = useState(campaign.sms_from_number ?? "");
   const [test, setTest] = useState({ firstName: "", phone: "", email: "" });
   const [testBusy, setTestBusy] = useState(false);
   const [testResult, setTestResult] = useState("");
   const [testError, setTestError] = useState("");
   const smsRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/sms-numbers")
+      .then((r) => r.json())
+      .then((j) => {
+        if (!alive) return;
+        setNumbers(j.numbers ?? []);
+        setNumberDefault(j.default ?? "");
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30_000);
@@ -73,6 +94,7 @@ export default function LaunchPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...test,
+          smsFromNumber: effectiveFrom,
           callMode,
           assistantId: assistant?.id ?? "",
           smsEnabled,
@@ -108,6 +130,8 @@ export default function LaunchPanel({
   const assistant = assistants.find((a) => !isSmsVmAssistant(a.name)) ?? assistants[0];
   const missedCall = callMode === "missed_call";
   const smsVm = missedCall;
+  const effectiveFrom = smsFrom || numberDefault;
+  const ukOnlySelected = numbers.find((n) => n.phone === effectiveFrom)?.ukOnly ?? false;
   const canLaunch = (missedCall || !!assistant) && open && !busy;
 
   return (
@@ -158,7 +182,7 @@ export default function LaunchPanel({
         )}
       </div>
 
-      <div className="max-w-sm">
+      <div className="grid sm:grid-cols-2 gap-x-10 gap-y-6">
         <div>
           <label className="label">Calling timezone</label>
           <select
@@ -173,6 +197,24 @@ export default function LaunchPanel({
             ))}
           </select>
           <p className="text-[0.72rem] text-gray mt-1.5">Use the leads&apos; timezone. {smsVm ? "Voicemails" : "Calls"} go out one at a time, {CALLING_WINDOW_LABEL}.</p>
+        </div>
+        <div>
+          <label className="label">Text from</label>
+          <select className="field" value={effectiveFrom} onChange={(e) => setSmsFrom(e.target.value)}>
+            {numbers.length === 0 && <option value="">{numberDefault || "Loading…"}</option>}
+            {numbers.map((n) => (
+              <option key={n.phone} value={n.phone}>
+                {n.phone}
+                {n.ukOnly ? " · UK only" : ""}
+                {n.phone === numberDefault ? " · default" : ""}
+              </option>
+            ))}
+          </select>
+          <p className="text-[0.72rem] text-gray mt-1.5">
+            {ukOnlySelected
+              ? "UK number: it can only text +44 numbers, others are skipped."
+              : "The number your follow-up texts and replies come from."}
+          </p>
         </div>
       </div>
 
@@ -258,6 +300,7 @@ export default function LaunchPanel({
           disabled={!canLaunch}
           onClick={() =>
             onLaunch({
+              smsFromNumber: effectiveFrom,
               callMode,
               assistantId: assistant?.id ?? "",
               assistantName: assistant?.name ?? "",
