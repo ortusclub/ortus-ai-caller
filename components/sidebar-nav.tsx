@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+// New campaign isn't here: the campaigns page has it as its primary button, and a numbered
+// list of two made the nav read like steps in a wizard.
 const ITEMS = [
-  { n: "I.", label: "Campaigns", href: "/", match: (p: string) => p === "/" || (p.startsWith("/campaigns/") && p !== "/campaigns/new") },
-  { n: "II.", label: "New campaign", href: "/campaigns/new", match: (p: string) => p === "/campaigns/new" },
-  { n: "III.", label: "Replies", href: "/replies", match: (p: string) => p.startsWith("/replies") },
+  { label: "Campaigns", href: "/", match: (p: string) => p === "/" || p.startsWith("/campaigns") },
+  { label: "Replies", href: "/replies", match: (p: string) => p.startsWith("/replies") },
 ];
 
 export function SidebarNav() {
@@ -30,7 +31,6 @@ export function SidebarNav() {
                 : "border-transparent opacity-80 hover:opacity-100 hover:bg-hairline-soft"
             }`}
           >
-            <span className={`display text-base w-6 ${active ? "text-gold" : "text-gray"}`}>{it.n}</span>
             {it.label}
             {it.href === "/replies" && waiting > 0 && (
               <span
