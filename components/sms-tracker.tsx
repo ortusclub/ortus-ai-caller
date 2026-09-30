@@ -10,7 +10,8 @@ import type { SmsQueue } from "@/lib/sms-queue";
 const STATUS = {
   ok: { color: "var(--green)", icon: "●", label: "OK" },
   warn: { color: "var(--warn)", icon: "▲", label: "Getting close" },
-  crit: { color: "var(--red)", icon: "■", label: "Near limit" },
+  atAppLimit: { color: "var(--warn)", icon: "■", label: "App paused" },
+  over: { color: "var(--red)", icon: "■", label: "Over Twilio's limit" },
 };
 
 /** "3:40 PM · in 2h 10m" */
@@ -83,7 +84,14 @@ export default function SmsTracker({
   const others = used - ours;
   const pct = Math.min(100, Math.round((used / stats.accountLimit) * 100));
   const headroom = Math.max(0, stats.appLimit - used);
-  const status = used >= stats.appLimit ? STATUS.crit : pct >= 80 ? STATUS.warn : STATUS.ok;
+  const status =
+    used >= stats.accountLimit
+      ? STATUS.over // Twilio is already rejecting messages
+      : used >= stats.appLimit
+        ? STATUS.atAppLimit // this app stopped early, Twilio would still accept
+        : pct >= 80
+          ? STATUS.warn
+          : STATUS.ok;
   const over = used >= stats.appLimit;
   const barOurs = over ? status.color : "var(--ink)";
   const barOthers = over ? "color-mix(in srgb, var(--red) 45%, transparent)" : "var(--gray-faint)";
