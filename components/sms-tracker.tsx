@@ -173,30 +173,32 @@ export default function SmsTracker({
               {stats.nextSlotAt && headroom > 0 ? `, the next one at ${whenLabel(stats.nextSlotAt)}` : ""}.
             </p>
 
-            {queue.count > 0 && (
-              <div className="mt-3 pt-3 border-t border-hairline">
-                <button onClick={() => setShowQueue(!showQueue)} className="chip">
-                  {showQueue ? "Hide" : "Show"} queue · {queue.count} waiting
-                </button>
-                {showQueue && (
-                  <ul className="mt-3 space-y-1.5 max-h-48 overflow-auto">
-                    {queue.items.map((q) => (
-                      <li key={q.id} className="flex flex-wrap items-baseline gap-x-2 text-[0.78rem]">
-                        <Link href={`/campaigns/${q.campaign_id}`} className="hover:text-gold">
-                          <b>{q.first_name || q.phone}</b>
-                        </Link>
-                        <span className="text-gray">{q.phone}</span>
-                        <span className="text-gray-faint">· {q.campaign_name}</span>
-                        <span className="text-gray-faint ml-auto">waiting since {whenSince(q.waiting_since)}</span>
-                      </li>
-                    ))}
-                    {queue.count > queue.items.length && (
-                      <li className="label">+{queue.count - queue.items.length} more</li>
-                    )}
-                  </ul>
-                )}
-              </div>
-            )}
+            <div className="mt-3 pt-3 border-t border-hairline">
+              <button
+                onClick={() => setShowQueue(!showQueue)}
+                disabled={queue.count === 0}
+                className={`chip ${queue.count === 0 ? "opacity-60 cursor-default" : ""}`}
+              >
+                {queue.count === 0 ? "Queue · nothing waiting" : `${showQueue ? "Hide" : "Show"} queue · ${queue.count} waiting`}
+              </button>
+              {showQueue && queue.count > 0 && (
+                <ul className="mt-3 space-y-1.5 max-h-48 overflow-auto">
+                  {queue.items.map((q) => (
+                    <li key={q.id} className="flex flex-wrap items-baseline gap-x-2 text-[0.78rem]">
+                      <Link href={`/campaigns/${q.campaign_id}`} className="hover:text-gold">
+                        <b>{q.first_name || q.phone}</b>
+                      </Link>
+                      <span className="text-gray">{q.phone}</span>
+                      <span className="text-gray-faint">· {q.campaign_name}</span>
+                      <span className="text-gray-faint ml-auto">waiting since {whenSince(q.waiting_since)}</span>
+                    </li>
+                  ))}
+                  {queue.count > queue.items.length && (
+                    <li className="label">+{queue.count - queue.items.length} more</li>
+                  )}
+                </ul>
+              )}
+            </div>
           </div>
 
           {(stats.rejectedInWindow > 0 || otherNumbers.length > 0) && (
