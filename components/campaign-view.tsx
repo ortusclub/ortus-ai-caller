@@ -8,6 +8,7 @@ import CsvUpload, { type UploadLead } from "./csv-upload";
 import CampaignFields, { campaignToValues, isComplete, type CampaignValues } from "./campaign-fields";
 import type { Campaign, Lead } from "@/lib/db";
 import { spokenDate, spokenTime } from "@/lib/time";
+import { outcomeFallback } from "@/lib/status";
 
 type Data = { campaign: Campaign; leads: Lead[]; budget: { spend: number | null; limit: number } };
 
@@ -477,8 +478,14 @@ function LeadRow({
             </span>
           )}
         </td>
-        <td className="text-[0.78rem] text-gray max-w-sm">
-          <div className="line-clamp-2">{l.status_detail || l.summary}</div>
+        <td className="text-[0.78rem] max-w-sm">
+          {l.status_detail || l.summary ? (
+            <div className="line-clamp-2 text-gray">{l.status_detail || l.summary}</div>
+          ) : (
+            <div className="line-clamp-2 text-gray-faint italic">
+              {outcomeFallback(l.ended_reason ?? "", l.transcript)}
+            </div>
+          )}
         </td>
         <td className="text-[0.75rem] whitespace-nowrap">{l.sms_status}</td>
         <td className="text-[0.78rem] max-w-48">
@@ -501,10 +508,18 @@ function LeadRow({
                 </a>
               )}
             </div>
-            {l.summary && (
+            {l.summary ? (
               <Section title="Summary">
                 <p>{l.summary}</p>
               </Section>
+            ) : (
+              l.ended_at && (
+                <Section title="Summary">
+                  <p className="text-gray italic">
+                    {outcomeFallback(l.ended_reason ?? "", l.transcript) || "No summary for this call"}
+                  </p>
+                </Section>
+              )
             )}
             {l.transcript && (
               <Section title="Transcript">

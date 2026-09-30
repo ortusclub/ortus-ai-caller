@@ -2,6 +2,7 @@ import Papa from "papaparse";
 import { currentUserEmail } from "@/lib/auth";
 import { getCampaign, sql, type Lead } from "@/lib/db";
 import { spokenTime } from "@/lib/time";
+import { outcomeFallback } from "@/lib/status";
 
 // Same columns, names and order as a campaign tab in the "Simple Automated Calling" sheet,
 // so an export can be pasted straight into a sheet tab.
@@ -78,7 +79,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]/
       event_context: c.event_context,
       response_notif_email: c.gd_email,
       "VAPI Status": l.status === "Pending" ? "" : l.status + suffix,
-      Outcome: l.status_detail || l.summary,
+      Outcome: l.status_detail || l.summary || outcomeFallback(l.ended_reason ?? "", l.transcript),
       Transcript: l.transcript,
       call_attempt: l.call_attempt || "",
       lead_quality: l.lead_quality,

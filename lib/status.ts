@@ -213,3 +213,29 @@ export function extractEmailFromTranscript(transcript: string): string {
 export function renderTemplate(template: string, vars: Record<string, string>): string {
   return template.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_, k) => vars[k.toLowerCase()] ?? "");
 }
+
+/**
+ * Vapi only writes a summary when the assistant's summaryPlan is enabled, and it can lag
+ * or be skipped. When there's none, describe the call from its end reason so the Outcome
+ * column isn't just blank.
+ */
+const ENDED_REASON_TEXT: Record<string, string> = {
+  voicemail: "Reached voicemail",
+  "customer-did-not-answer": "No answer",
+  "customer-busy": "Line busy",
+  "customer-ended-call": "They ended the call",
+  "assistant-ended-call": "Alex ended the call",
+  "assistant-said-end-call-phrase": "Alex ended the call",
+  "assistant-forwarded-call": "Call was forwarded",
+  "silence-timed-out": "Answered, but nobody spoke",
+  "exceeded-max-duration": "Hit the call length limit",
+  "pipeline-error": "Call failed (Vapi error)",
+};
+
+export function outcomeFallback(endedReason: string, transcript: string): string {
+  const base =
+    ENDED_REASON_TEXT[endedReason] ??
+    (/fail|error|invalid|rejected/i.test(endedReason) ? "Call could not be completed" : "");
+  if (!base) return endedReason ? endedReason.replace(/-/g, " ") : "";
+  return transcript.trim() ? `${base} · transcript below` : base;
+}
