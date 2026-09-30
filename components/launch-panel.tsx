@@ -41,7 +41,6 @@ export default function LaunchPanel({
   onLaunch: (cfg: LaunchConfig) => void;
 }) {
   const { assistants, error: assistantError } = useAssistants();
-  const [assistantId, setAssistantId] = useState("");
   const [callMode, setCallMode] = useState<"ai" | "missed_call">(campaign.call_mode ?? "ai");
   const [tz, setTz] = useState(
     () => campaign.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/London",
@@ -105,15 +104,10 @@ export default function LaunchPanel({
     });
   }
 
-  // Default without an effect: the campaign's last assistant, else the calling one.
-  const defaultAssistant =
-    assistants.find((a) => a.id === campaign.assistant_id) ??
-    assistants.find((a) => !isSmsVmAssistant(a.name)) ??
-    assistants[0];
-  const selectedId = assistantId || defaultAssistant?.id || "";
-  const assistant = assistants.find((a) => a.id === selectedId);
+  // The campaign type picks the assistant: AI call -> "Web App - Call".
+  const assistant = assistants.find((a) => !isSmsVmAssistant(a.name)) ?? assistants[0];
   const missedCall = callMode === "missed_call";
-  const smsVm = missedCall || isSmsVmAssistant(assistant?.name ?? "");
+  const smsVm = missedCall;
   const canLaunch = (missedCall || !!assistant) && open && !busy;
 
   return (
@@ -150,36 +144,21 @@ export default function LaunchPanel({
             onClick={() => setCallMode("missed_call")}
             className={`chip !py-2.5 !px-5 ${missedCall ? "chip-active" : ""}`}
           >
-            📭 Missed call + text
+            📭 VM/SMS
           </button>
         </div>
         <p className="text-[0.72rem] text-gray mt-2">
           {missedCall
             ? "Rings for a few seconds and hangs up, so they see a missed call — no AI, no Vapi cost — then sends the text below."
-            : "Alex calls through Vapi. Pick the assistant on the right."}
+            : `Alex calls through Vapi and talks to whoever answers${assistant ? ` (${assistant.name})` : ""}.`}
         </p>
+        {!missedCall && assistantError && <p className="text-[0.75rem] text-bad mt-1.5">{assistantError}</p>}
+        {!missedCall && !assistant && !assistantError && (
+          <p className="text-[0.75rem] text-gray mt-1.5">Loading the assistant…</p>
+        )}
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-x-10 gap-y-6">
-        {!missedCall && (
-          <div>
-            <label className="label">Assistant</label>
-            <select className="field" value={selectedId} onChange={(e) => setAssistantId(e.target.value)}>
-              {assistants.length === 0 && <option value="">{assistantError ? "Unavailable" : "Loading…"}</option>}
-              {assistants.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-            <p className="text-[0.72rem] text-gray mt-1.5">
-              {isSmsVmAssistant(assistant?.name ?? "")
-                ? "Leaves a spoken voicemail when it detects one — no live conversation"
-                : "Alex calls and talks to whoever answers"}
-            </p>
-            {assistantError && <p className="text-[0.75rem] text-bad mt-1.5">{assistantError}</p>}
-          </div>
-        )}
+      <div className="max-w-sm">
         <div>
           <label className="label">Calling timezone</label>
           <select

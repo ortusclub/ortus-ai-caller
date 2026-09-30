@@ -40,7 +40,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
       const callMode = body.callMode === "missed_call" ? "missed_call" : "ai";
       const assistantId = body.assistantId || c.assistant_id;
       const assistantName = body.assistantName || c.assistant_name;
-      if (callMode === "ai" && (!assistantId || !assistantName)) return bad("Pick an assistant");
+      if (callMode === "ai" && (!assistantId || !assistantName))
+        return bad("The calling assistant is not available in Vapi — check that \"Web App - Call\" still exists");
       const tz = body.timezone ?? "";
       if (!isValidTimezone(tz)) return bad("Pick a valid timezone");
       const closed = windowCheck(tz);
