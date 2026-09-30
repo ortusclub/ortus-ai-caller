@@ -44,7 +44,7 @@ export default function ReplyCampaigns({ me, admin }: { me: string; admin: boole
         {admin && (
           <>
             <button onClick={() => setMine(false)} className={`chip ${mine ? "" : "chip-active"}`}>
-              All campaigns
+              All replies
             </button>
             <button onClick={() => setMine(true)} className={`chip ${mine ? "chip-active" : ""}`}>
               Mine

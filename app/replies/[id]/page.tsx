@@ -16,7 +16,7 @@ export default async function CampaignRepliesPage({ params }: PageProps<"/replie
     <Shell>
       <header className="mb-6">
         <Link href="/replies" className="text-[0.62rem] uppercase tracking-[0.18em] text-gray hover:text-ink">
-          ← All campaigns
+          ← All replies
         </Link>
         <h1 className="display text-[clamp(1.8rem,3vw,2.6rem)] tracking-[0.02em] mt-2">{c.name}</h1>
         <p className="text-[0.85rem] text-gray mt-1">
