@@ -20,7 +20,6 @@ export type LaunchConfig = {
   assistantId: string;
   assistantName: string;
   timezone: string;
-  concurrency: number;
   smsEnabled: boolean;
   smsTemplate: string;
 };
@@ -45,7 +44,6 @@ export default function LaunchPanel({
   const [tz, setTz] = useState(
     () => campaign.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/London",
   );
-  const [concurrency, setConcurrency] = useState(campaign.concurrency || 1);
   const [smsEnabled, setSmsEnabled] = useState(mode === "start" ? true : campaign.sms_enabled);
   const [smsTemplate, setSmsTemplate] = useState(campaign.sms_template || defaultSmsTemplate);
   const [now, setNow] = useState(() => new Date());
@@ -102,7 +100,7 @@ export default function LaunchPanel({
         )}
       </div>
 
-      <div className="grid sm:grid-cols-3 gap-x-10 gap-y-6">
+      <div className="grid sm:grid-cols-2 gap-x-10 gap-y-6">
         <div>
           <label className="label">Assistant</label>
           <select className="field" value={selectedId} onChange={(e) => setAssistantId(e.target.value)}>
@@ -131,23 +129,7 @@ export default function LaunchPanel({
               </option>
             ))}
           </select>
-          <p className="text-[0.72rem] text-gray mt-1.5">Use the leads&apos; timezone. Calls only go out {CALLING_WINDOW_LABEL}.</p>
-        </div>
-        <div>
-          <label className="label">Calls at once (max 5)</label>
-          <input
-            type="number"
-            min={1}
-            max={5}
-            value={concurrency}
-            onChange={(e) => setConcurrency(Math.max(1, Math.min(5, Number(e.target.value) || 1)))}
-            className="field"
-          />
-          <p className="text-[0.72rem] text-gray mt-1.5">
-            {smsVm
-              ? "How many voicemails are dropped at the same time — not the total."
-              : "How many leads Alex phones at the same time — not the total number of calls."}
-          </p>
+          <p className="text-[0.72rem] text-gray mt-1.5">Use the leads&apos; timezone. {smsVm ? "Voicemails" : "Calls"} go out one at a time, {CALLING_WINDOW_LABEL}.</p>
         </div>
       </div>
 
@@ -197,7 +179,6 @@ export default function LaunchPanel({
               assistantId: assistant.id,
               assistantName: assistant.name,
               timezone: tz,
-              concurrency,
               smsEnabled,
               smsTemplate,
             })

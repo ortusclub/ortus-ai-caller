@@ -12,7 +12,6 @@ type Body = {
   assistantId?: string;
   assistantName?: string;
   timezone?: string;
-  concurrency?: number;
   smsEnabled?: boolean;
   smsTemplate?: string;
 };
@@ -41,7 +40,6 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
       if (!assistantId || !assistantName) return bad("Pick an assistant");
       const tz = body.timezone ?? "";
       if (!isValidTimezone(tz)) return bad("Pick a valid timezone");
-      const conc = Math.max(1, Math.min(5, Math.floor(Number(body.concurrency) || 1)));
       const closed = windowCheck(tz);
       if (closed) return closed;
 
@@ -63,7 +61,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
 
       await sql`update campaigns set status = 'running', status_note = 'Starting…', round = round + 1,
                   assistant_id = ${assistantId}, assistant_name = ${assistantName}, timezone = ${tz},
-                  concurrency = ${conc}, sms_enabled = ${Boolean(body.smsEnabled)},
+                  concurrency = 1, sms_enabled = ${Boolean(body.smsEnabled)},
                   sms_template = ${String(body.smsTemplate ?? "").slice(0, 1000)},
                   calls_this_run = 0, started_at = now(), started_by = ${email}, dispatch_lock = null
                 where id = ${id}`;
