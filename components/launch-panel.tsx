@@ -49,6 +49,10 @@ export default function LaunchPanel({
   const [smsEnabled, setSmsEnabled] = useState(mode === "start" ? true : campaign.sms_enabled);
   const [smsTemplate, setSmsTemplate] = useState(campaign.sms_template || defaultSmsTemplate);
   const [now, setNow] = useState(() => new Date());
+  const [test, setTest] = useState({ firstName: "", phone: "", email: "" });
+  const [testBusy, setTestBusy] = useState(false);
+  const [testResult, setTestResult] = useState("");
+  const [testError, setTestError] = useState("");
   const smsRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -59,6 +63,34 @@ export default function LaunchPanel({
   const zones = useMemo(() => (tz && !TIMEZONES.includes(tz) ? [tz, ...TIMEZONES] : TIMEZONES), [tz]);
   const open = tz ? isWithinCallingWindow(tz, now) : false;
   const local = tz ? localParts(tz, now) : null;
+
+  async function sendTest() {
+    setTestBusy(true);
+    setTestResult("");
+    setTestError("");
+    try {
+      const res = await fetch(`/api/campaigns/${campaign.id}/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...test,
+          callMode,
+          assistantId: assistant?.id ?? "",
+          smsEnabled,
+          smsTemplate,
+        }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "Test failed");
+      setTestResult(
+        `${missedCall ? "Ringing" : "Calling"} ${test.phone} now · text ${j.sms}. Nothing was added to this campaign.`,
+      );
+    } catch (e) {
+      setTestError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTestBusy(false);
+    }
+  }
 
   function insertVar(v: string) {
     const el = smsRef.current;
@@ -200,6 +232,46 @@ export default function LaunchPanel({
             </p>
           </div>
         )}
+      </div>
+
+      <div className="mt-7 border-t border-hairline pt-5">
+        <div className="label mb-1">Test it on yourself first</div>
+        <p className="text-[0.72rem] text-gray mb-3">
+          One {missedCall ? "missed call" : "call"} to the number below using these exact settings. It doesn&apos;t touch
+          the campaign or its leads.
+        </p>
+        <div className="grid sm:grid-cols-3 gap-x-6 gap-y-3">
+          <input
+            className="field"
+            placeholder="First name"
+            value={test.firstName}
+            onChange={(e) => setTest({ ...test, firstName: e.target.value })}
+          />
+          <input
+            className="field"
+            placeholder="Number, e.g. +639…"
+            value={test.phone}
+            onChange={(e) => setTest({ ...test, phone: e.target.value })}
+          />
+          <input
+            className="field"
+            placeholder="Email (optional)"
+            value={test.email}
+            onChange={(e) => setTest({ ...test, email: e.target.value })}
+          />
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <button
+            type="button"
+            onClick={sendTest}
+            disabled={!test.phone.trim() || testBusy || (!missedCall && !assistant)}
+            className="btn btn-secondary btn-sm"
+          >
+            {testBusy ? "Sending…" : missedCall ? "Send test missed call" : "Send test call"}
+          </button>
+          {testResult && <span className="text-[0.8rem] text-ok">{testResult}</span>}
+          {testError && <span className="text-[0.8rem] text-bad">{testError}</span>}
+        </div>
       </div>
 
       <div className="mt-7 flex flex-wrap items-center gap-5">

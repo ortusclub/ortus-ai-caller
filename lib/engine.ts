@@ -86,6 +86,71 @@ function variablesFor(c: Campaign, lead: Lead): Record<string, string> {
 }
 
 // ---------------------------------------------------------------------------
+// Test call: same script and settings as the campaign, sent to one number
+// ---------------------------------------------------------------------------
+
+export async function testCall(opts: {
+  campaign: Campaign;
+  callMode: "ai" | "missed_call";
+  assistantId: string;
+  firstName: string;
+  phone: string;
+  email: string;
+  smsEnabled: boolean;
+  smsTemplate: string;
+}): Promise<{ callId: string; sms: string }> {
+  const { campaign: c } = opts;
+  // A stand-in lead so the assistant hears exactly what a real lead would.
+  const lead = {
+    first_name: opts.firstName,
+    email: opts.email,
+    phone: opts.phone,
+    voicemail_left_count: 0,
+  } as Lead;
+
+  let callId = "";
+  if (opts.callMode === "missed_call") {
+    callId = await placeMissedCall(opts.phone);
+  } else {
+    const call = await createCall({
+      assistantId: opts.assistantId,
+      phone: opts.phone,
+      name: opts.firstName,
+      variableValues: variablesFor(c, lead),
+      metadata: { campaignId: c.id, test: "true" },
+    });
+    callId = call.id;
+  }
+
+  let sms = "not sent";
+  if (opts.smsEnabled && opts.smsTemplate.trim()) {
+    const body = renderTemplate(opts.smsTemplate, {
+      prospect_name: opts.firstName || "there",
+      caller_name: "Alex",
+      event_name: c.event_name,
+      event_city: c.event_city,
+      event_venue: c.event_venue,
+      event_date: spokenDate(c.event_date),
+      host_name: c.gd_name,
+    });
+    const blocked = smsBlockedCountry(opts.phone);
+    if (blocked) sms = `skipped — SMS not supported in ${blocked}`;
+    else if (!twilioConfigured()) sms = "skipped — Twilio not configured";
+    else {
+      const capacity = await smsCapacity();
+      // A test skips the 2-day dedup (it's your own number) but not Twilio's account limit.
+      if (!capacity.ok) sms = `skipped — Twilio limit full (${capacity.used}/${capacity.limit})`;
+      else {
+        await sendSms(opts.phone, body);
+        await noteSmsSent();
+        sms = "sent";
+      }
+    }
+  }
+  return { callId, sms };
+}
+
+// ---------------------------------------------------------------------------
 // Dispatcher: fills free concurrency slots with Queued leads
 // ---------------------------------------------------------------------------
 
