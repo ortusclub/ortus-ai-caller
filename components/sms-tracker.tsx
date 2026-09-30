@@ -110,7 +110,7 @@ export default function SmsTracker({
         </span>
       </div>
 
-      <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-10">
+      <div className="grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-10">
         {/* Rolling window */}
         <div>
           <div className="label">Sent in the last {stats.windowHours}h · all numbers</div>
@@ -181,7 +181,7 @@ export default function SmsTracker({
               {stats.nextSlotAt && headroom > 0 ? `, the next one at ${whenLabel(stats.nextSlotAt)}` : ""}.
             </p>
 
-            <div className="mt-3 pt-3 border-t border-hairline">
+            <div className="mt-3">
               <button
                 onClick={() => setShowQueue(!showQueue)}
                 disabled={queue.count === 0}
@@ -209,25 +209,6 @@ export default function SmsTracker({
             </div>
           </div>
 
-          {(stats.rejectedInWindow > 0 || otherNumbers.length > 0) && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {stats.rejectedInWindow > 0 && (
-                <span className="tag" style={{ color: "var(--warn)" }}>
-                  {stats.rejectedInWindow} rejected by Twilio
-                </span>
-              )}
-              {otherNumbers.slice(0, 2).map(([n, c]) => (
-                <span key={n} className="tag text-gray">
-                  {n} · {c}
-                </span>
-              ))}
-              {otherNumbers.length > 2 && (
-                <span className="tag text-gray" title={otherNumbers.map(([n, c]) => `${n} (${c})`).join(", ")}>
-                  +{otherNumbers.length - 2} more
-                </span>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Last 7 days */}
@@ -269,11 +250,12 @@ export default function SmsTracker({
                     {hovered.failed ? ` · ${hovered.failed} failed` : ""}
                   </span>
                 ) : (
-                  <span className="text-gray">Hover a day for details · busiest {max}</span>
+                  <span className="text-gray">Hover a day for details</span>
                 )}
               </div>
-              <div className="relative h-32 border-b border-hairline">
+              <div className="relative h-44 border-b border-hairline">
                 <div className="absolute inset-x-0 top-0 border-t border-dashed border-hairline-soft" />
+                <span className="absolute -top-4 right-0 text-[0.6rem] tabular-nums text-gray-faint">{max}</span>
                 <div className="absolute inset-0 flex items-end gap-[2px]">
                   {stats.days.map((d, i) => {
                     const isToday = i === stats.days.length - 1;
@@ -314,6 +296,27 @@ export default function SmsTracker({
           )}
         </div>
       </div>
+
+      {(stats.rejectedInWindow > 0 || otherNumbers.length > 0) && (
+        <div className="mt-6 pt-4 border-t border-hairline flex flex-wrap items-center gap-2">
+          <span className="label !inline mr-1">Also on this account</span>
+          {stats.rejectedInWindow > 0 && (
+            <span className="tag" style={{ color: "var(--warn)" }}>
+              {stats.rejectedInWindow} rejected by Twilio
+            </span>
+          )}
+          {otherNumbers.slice(0, 3).map(([n, c]) => (
+            <span key={n} className="tag text-gray">
+              {n} · {c}
+            </span>
+          ))}
+          {otherNumbers.length > 3 && (
+            <span className="tag text-gray" title={otherNumbers.map(([n, c]) => `${n} (${c})`).join(", ")}>
+              +{otherNumbers.length - 3} more
+            </span>
+          )}
+        </div>
+      )}
     </section>
   );
 }
