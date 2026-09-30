@@ -11,7 +11,14 @@ import {
 } from "./status";
 import { smsBlockedCountry } from "./phone";
 import { mailerConfigured, sendMail } from "./mail";
-import { SMS_GAP_DAYS, sendSms, textedRecently, TWILIO_DAILY_LIMIT_CODE, twilioConfigured } from "./twilio";
+import {
+  placeMissedCall,
+  sendSms,
+  SMS_GAP_DAYS,
+  textedRecently,
+  TWILIO_DAILY_LIMIT_CODE,
+  twilioConfigured,
+} from "./twilio";
 import { noteSmsSent, smsCapacity } from "./sms-stats";
 
 export const SMS_WAITING = "⏳ Waiting for SMS capacity";
@@ -110,7 +117,8 @@ export async function dispatch(campaignId: string): Promise<void> {
 
   try {
     const c = await getCampaign(campaignId);
-    if (!c || c.status !== "running" || !c.assistant_id || !c.timezone) return;
+    if (!c || c.status !== "running" || !c.timezone) return;
+    if (c.call_mode === "ai" && !c.assistant_id) return;
 
     if (!isWithinCallingWindow(c.timezone)) {
       await setNote(c.id, `Paused: outside calling hours (${c.timezone.split("/").pop()?.replace(/_/g, " ")})`);
@@ -121,7 +129,7 @@ export async function dispatch(campaignId: string): Promise<void> {
       await sql`update campaigns set status = 'paused' where id = ${c.id}`;
       return;
     }
-    const spend = await dailySpend();
+    const spend = c.call_mode === "missed_call" ? 0 : await dailySpend();
     if (spend >= DAILY_BUDGET_USD) {
       await setNote(c.id, `Paused: daily Vapi budget reached ($${spend.toFixed(2)} / $${DAILY_BUDGET_USD})`);
       return;
@@ -147,8 +155,24 @@ export async function dispatch(campaignId: string): Promise<void> {
     let halted = false;
     for (const lead of claimed) {
       try {
+        if (c.call_mode === "missed_call") {
+          // No AI: ring briefly through Twilio so they see a missed call, then text.
+          const sid = await placeMissedCall(lead.phone);
+          const done = (await sql`
+            update leads set call_id = ${sid}, status = 'Missed Call', ended_at = now(), updated_at = now()
+            where id = ${lead.id} returning *`) as Lead[];
+          placed++;
+          if (done[0]) {
+            await sendFollowupSms(done[0]);
+            const after = (await sql`select sms_status from leads where id = ${lead.id}`)[0] as { sms_status: string };
+            if (after?.sms_status?.startsWith("✅")) {
+              await sql`update leads set status = ${"Missed Call - SMS'd"}, updated_at = now() where id = ${lead.id}`;
+            }
+          }
+          continue;
+        }
         const call = await createCall({
-          assistantId: c.assistant_id,
+          assistantId: c.assistant_id!,
           phone: lead.phone,
           name: lead.first_name,
           variableValues: variablesFor(c, lead),

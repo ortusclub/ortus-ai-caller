@@ -104,3 +104,6 @@ alter table campaigns add column if not exists event_time text not null default 
 -- 2026-09-24: extra assistant variables filled in by the GD
 alter table campaigns add column if not exists expected_guests text not null default '';
 alter table campaigns add column if not exists client_name text not null default '';
+
+-- 2026-09-30: 'ai' = Vapi assistant call, 'missed_call' = Twilio ring-and-hang-up + text
+alter table campaigns add column if not exists call_mode text not null default 'ai';

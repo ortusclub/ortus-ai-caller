@@ -9,6 +9,8 @@ export const maxDuration = 60;
 
 type Body = {
   action: "start" | "pause" | "resume" | "stop" | "retry" | "delete";
+  callMode?: "ai" | "missed_call";
+  leadIds?: string[];
   assistantId?: string;
   assistantName?: string;
   timezone?: string;
@@ -35,9 +37,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
     case "start":
     case "retry": {
       if (c.status === "running") return bad("Campaign is already running");
-      const assistantId = body.assistantId ?? c.assistant_id;
-      const assistantName = body.assistantName ?? c.assistant_name;
-      if (!assistantId || !assistantName) return bad("Pick an assistant");
+      const callMode = body.callMode === "missed_call" ? "missed_call" : "ai";
+      const assistantId = body.assistantId || c.assistant_id;
+      const assistantName = body.assistantName || c.assistant_name;
+      if (callMode === "ai" && (!assistantId || !assistantName)) return bad("Pick an assistant");
       const tz = body.timezone ?? "";
       if (!isValidTimezone(tz)) return bad("Pick a valid timezone");
       const closed = windowCheck(tz);
@@ -50,16 +53,33 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
                             where campaign_id = ${id} and status = 'Pending' returning id`;
         queued = r.length;
       } else {
-        const r = await sql`
-          update leads set status = 'Queued', status_detail = '', call_id = null, started_at = null, ended_at = null,
-                 ended_reason = null, summary = '', transcript = '', recording_url = '', lead_quality = '',
-                 sms_status = '', updated_at = now()
-          where campaign_id = ${id} and status = any(${RETRYABLE_STATUSES}) returning id`;
+        // Either the leads the operator ticked, or every Voicemail / No Answer lead.
+        const picked = Array.isArray(body.leadIds) ? body.leadIds.filter((x) => typeof x === "string") : [];
+        const r = picked.length
+          ? await sql`
+              update leads set status = 'Queued', status_detail = '', call_id = null, started_at = null, ended_at = null,
+                     ended_reason = null, summary = '', transcript = '', recording_url = '', lead_quality = '',
+                     sms_status = '', updated_at = now()
+              where campaign_id = ${id} and id = any(${picked}::uuid[])
+                and status not in ('Queued', 'Calling...') returning id`
+          : await sql`
+              update leads set status = 'Queued', status_detail = '', call_id = null, started_at = null, ended_at = null,
+                     ended_reason = null, summary = '', transcript = '', recording_url = '', lead_quality = '',
+                     sms_status = '', updated_at = now()
+              where campaign_id = ${id} and status = any(${RETRYABLE_STATUSES}) returning id`;
         queued = r.length;
       }
-      if (!queued) return bad(body.action === "start" ? "No leads to call" : "No Voicemail / No Answer leads to retry");
+      if (!queued)
+        return bad(
+          body.action === "start"
+            ? "No leads to call"
+            : Array.isArray(body.leadIds) && body.leadIds.length
+              ? "Those leads can't be retried right now"
+              : "No Voicemail / No Answer leads to retry",
+        );
 
       await sql`update campaigns set status = 'running', status_note = 'Starting…', round = round + 1,
+                  call_mode = ${callMode},
                   assistant_id = ${assistantId}, assistant_name = ${assistantName}, timezone = ${tz},
                   concurrency = 1, sms_enabled = ${Boolean(body.smsEnabled)},
                   sms_template = ${String(body.smsTemplate ?? "").slice(0, 1000)},

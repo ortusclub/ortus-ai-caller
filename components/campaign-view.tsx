@@ -24,6 +24,9 @@ const OUTCOME_GROUPS: { label: string; match: (s: string) => boolean; tone: stri
   },
 ];
 
+/** A lead can be re-called once it has a result (not waiting or mid-call). */
+const RECALLABLE = (status: string) => !["Pending", "Queued", "Calling..."].includes(status);
+
 function fmt(ts: string | null) {
   if (!ts) return "";
   return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -37,6 +40,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
   const [actionError, setActionError] = useState("");
   const [filter, setFilter] = useState<string>("All");
   const [open, setOpen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [newLeads, setNewLeads] = useState<UploadLead[]>([]);
   const [editing, setEditing] = useState<CampaignValues | null>(null);
   const [editBusy, setEditBusy] = useState(false);
@@ -78,6 +82,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
         router.push("/");
         return;
       }
+      if (action === "retry") setPicked(new Set());
       await load();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : String(e));
@@ -139,6 +144,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
   if (loadError) return <p className="mt-6 text-bad">{loadError}</p>;
   if (!data) return <p className="mt-6 label">Loading…</p>;
   const { campaign: c, leads, budget } = data;
+  const selectableShown = (data?.leads ?? []).filter((l) => RECALLABLE(l.status));
   const visible =
     filter === "All"
       ? leads
@@ -305,14 +311,14 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
           onLaunch={(cfg) => act("start", cfg)}
         />
       )}
-      {(c.status === "completed" || c.status === "stopped") && counts.retryable > 0 && (
+      {(c.status === "completed" || c.status === "stopped") && (counts.retryable > 0 || picked.size > 0) && (
         <LaunchPanel
           mode="retry"
-          count={counts.retryable}
+          count={picked.size || counts.retryable}
           campaign={c}
           defaultSmsTemplate={defaultSmsTemplate}
           busy={busy === "retry"}
-          onLaunch={(cfg) => act("retry", cfg)}
+          onLaunch={(cfg) => act("retry", { ...cfg, leadIds: [...picked] })}
         />
       )}
 
@@ -326,6 +332,17 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
             </a>
           )}
         </div>
+        {picked.size > 0 && (
+          <div className="flex flex-wrap items-center gap-4 mb-3">
+            <span className="label !inline">{picked.size} selected for retry</span>
+            <button onClick={() => setPicked(new Set())} className="chip">
+              Clear
+            </button>
+            {c.status === "running" && (
+              <span className="text-[0.8rem] text-gray">Retry is available once the campaign finishes.</span>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2 mb-4">
           {["All", "Replied", ...OUTCOME_GROUPS.map((g) => g.label)].map((label) => (
             <button key={label} onClick={() => setFilter(label)} className={`chip ${filter === label ? "chip-active" : ""}`}>
@@ -340,6 +357,17 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
           <table className="deck-table w-full text-[0.85rem]">
             <thead>
               <tr>
+                <th className="!pr-0 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all shown leads"
+                    checked={selectableShown.length > 0 && selectableShown.every((l) => picked.has(l.id))}
+                    disabled={selectableShown.length === 0}
+                    onChange={(e) =>
+                      setPicked(e.target.checked ? new Set(selectableShown.map((l) => l.id)) : new Set())
+                    }
+                  />
+                </th>
                 <th>#</th>
                 <th>Name</th>
                 <th>Phone</th>
@@ -352,11 +380,28 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
             </thead>
             <tbody>
               {visible.map((l) => (
-                <LeadRow key={l.id} lead={l} open={open === l.id} onToggle={() => setOpen(open === l.id ? null : l.id)} />
+                <LeadRow
+                  key={l.id}
+                  lead={l}
+                  open={open === l.id}
+                  onToggle={() => setOpen(open === l.id ? null : l.id)}
+                  picked={picked.has(l.id)}
+                  onPick={
+                    RECALLABLE(l.status)
+                      ? () =>
+                          setPicked((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(l.id)) next.delete(l.id);
+                            else next.add(l.id);
+                            return next;
+                          })
+                      : undefined
+                  }
+                />
               ))}
               {visible.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="!py-10 text-center text-gray">
+                  <td colSpan={9} className="!py-10 text-center text-gray">
                     No leads in this view.
                   </td>
                 </tr>
@@ -389,10 +434,32 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function LeadRow({ lead: l, open, onToggle }: { lead: Lead; open: boolean; onToggle: () => void }) {
+function LeadRow({
+  lead: l,
+  open,
+  onToggle,
+  picked,
+  onPick,
+}: {
+  lead: Lead;
+  open: boolean;
+  onToggle: () => void;
+  picked: boolean;
+  onPick?: () => void;
+}) {
   return (
     <>
-      <tr className={`cursor-pointer ${open ? "bg-row-hover" : ""}`} onClick={onToggle}>
+      <tr className={`cursor-pointer ${open || picked ? "bg-row-hover" : ""}`} onClick={onToggle}>
+        <td className="!pr-0" onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            checked={picked}
+            disabled={!onPick}
+            onChange={() => onPick?.()}
+            aria-label={`Select ${l.first_name || l.phone} for a retry round`}
+            title={onPick ? "Tick to retry this lead" : "Nothing to retry yet"}
+          />
+        </td>
         <td className="text-gray tabular-nums">{l.position}</td>
         <td>
           <div className="display text-[1.1rem] tracking-[0.02em]">{l.first_name || "—"}</div>
@@ -420,7 +487,7 @@ function LeadRow({ lead: l, open, onToggle }: { lead: Lead; open: boolean; onTog
       </tr>
       {open && (
         <tr className="bg-bg-soft hover:!bg-bg-soft">
-          <td colSpan={8} className="!px-6 !py-5 space-y-4 text-[0.85rem]">
+          <td colSpan={9} className="!px-6 !py-5 space-y-4 text-[0.85rem]">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[0.6rem] uppercase tracking-[0.16em] text-gray">
               {l.started_at && <span>Called {fmt(l.started_at)}</span>}
               {l.ended_reason && <span>Ended: {l.ended_reason}</span>}

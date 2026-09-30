@@ -25,6 +25,7 @@ export type Campaign = {
   created_by: string;
   created_at: string;
   status: "draft" | "running" | "paused" | "completed" | "stopped";
+  call_mode: "ai" | "missed_call";
   status_note: string;
   round: number;
   assistant_id: string | null;

@@ -10,7 +10,10 @@ export const SMS_ACCOUNT_LIMIT = 500;
 export const SMS_APP_LIMIT = Number(process.env.SMS_APP_LIMIT || 450);
 export const SMS_WINDOW_HOURS = 24;
 export const TWILIO_DAILY_LIMIT_CODE = "63038";
-export const SMS_GAP_DAYS = 2; // don't text the same number if we texted it today or yesterday
+export const SMS_GAP_DAYS = 2;
+// Missed-call nudge: how long the phone rings before we give up, so it shows as a
+// missed call and never connects. Same 7s the sheet's "Drop Call / Voicemail / Text" uses.
+export const MISSED_CALL_RING_SECONDS = Number(process.env.MISSED_CALL_RING_SECONDS || 7); // don't text the same number if we texted it today or yesterday
 
 // Auth: either an API key (TWILIO_API_KEY_SID "SK…" + TWILIO_API_KEY_SECRET, preferred) or the
 // account's auth token (TWILIO_AUTH_TOKEN). The account SID ("AC…") is always needed for the URL.
@@ -130,4 +133,33 @@ export async function inboundSince(since: Date): Promise<TwilioMessage[]> {
   const { from } = creds();
   const msgs = await listMessages({ To: from, "DateSent>": utcDate(since) }, 2);
   return msgs.filter((m) => m.direction === "inbound" && new Date(m.date_sent ?? m.date_created) > since);
+}
+
+/**
+ * Rings the lead for MISSED_CALL_RING_SECONDS and hangs up — no AI, no connection, so
+ * they just see a missed call. <Hangup/> also drops it instantly if they do pick up.
+ * Returns the Twilio call SID.
+ */
+export async function placeMissedCall(to: string): Promise<string> {
+  const { sid, from, auth } = creds();
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
+    method: "POST",
+    headers: { Authorization: auth, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      To: to,
+      From: from,
+      Timeout: String(MISSED_CALL_RING_SECONDS),
+      Twiml: "<Response><Hangup/></Response>",
+    }),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    let msg = text.slice(0, 200);
+    try {
+      const j = JSON.parse(text);
+      msg = `${j.code}: ${j.message}`;
+    } catch {}
+    throw new Error(`Twilio ${res.status} (${msg})`);
+  }
+  return JSON.parse(text).sid;
 }
