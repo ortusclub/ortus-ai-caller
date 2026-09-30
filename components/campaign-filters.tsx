@@ -57,7 +57,9 @@ export default function CampaignFilters({ counts, admin }: { counts: Record<stri
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search campaign, event, city, GD or creator…"
+            placeholder={
+              admin ? "Search campaign, event, city, GD or creator…" : "Search campaign, event or city…"
+            }
             aria-label="Search campaigns"
             className="w-full rounded-full border border-hairline bg-card pl-10 pr-4 py-2.5 text-[0.9rem] focus:outline-none focus:border-ink"
           />
