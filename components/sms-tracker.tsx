@@ -297,9 +297,11 @@ export default function SmsTracker({
         </div>
       </div>
 
-      {(stats.rejectedInWindow > 0 || otherNumbers.length > 0) && (
-        <div className="mt-6 pt-4 border-t border-hairline flex flex-wrap items-center gap-2">
-          <span className="label !inline mr-1">Also on this account</span>
+      <div className="mt-6 pt-4 border-t border-hairline flex flex-wrap items-center gap-2">
+          <span className="label !inline mr-1">Senders on this account</span>
+          <span className="tag" style={{ color: barOurs }} title="The number this app sends from">
+            {stats.from} · {ours} · this app
+          </span>
           {stats.rejectedInWindow > 0 && (
             <span className="tag" style={{ color: "var(--warn)" }}>
               {stats.rejectedInWindow} rejected by Twilio
@@ -315,8 +317,8 @@ export default function SmsTracker({
               +{otherNumbers.length - 3} more
             </span>
           )}
-        </div>
-      )}
+          {otherNumbers.length === 0 && <span className="text-[0.75rem] text-gray">No other numbers sending.</span>}
+      </div>
     </section>
   );
 }
