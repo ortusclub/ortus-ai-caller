@@ -21,6 +21,9 @@ export type SmsStats = {
   windowHours: number;
   window: SmsWindow; // what Twilio counts right now
   rejectedInWindow: number; // messages Twilio refused with 63038
+  // The window rolls, so nothing "resets": capacity returns as old messages age out.
+  nextSlotAt: string | null; // when the oldest message leaves the window (one slot frees)
+  underLimitAt: string | null; // when enough have aged out to be under the app limit
   days: { date: string; total: number; ours: number; failed: number }[]; // oldest -> today
   updatedAt: string;
 };
@@ -65,6 +68,13 @@ export async function smsStats(): Promise<SmsStats | null> {
     if (m.status === "failed" || m.status === "undelivered") bucket.failed++;
   }
 
+  // When does capacity come back? Each accepted message frees its slot 24h after it was sent.
+  const times = accepted
+    .map((m) => new Date(m.date_sent ?? m.date_created).getTime())
+    .sort((a, b) => a - b);
+  const ageOut = (nth: number) => (times.length >= nth && nth > 0 ? new Date(times[nth - 1] + SMS_WINDOW_HOURS * 3600_000).toISOString() : null);
+  const over = accepted.length - SMS_APP_LIMIT + 1;
+
   const stats: SmsStats = {
     from,
     accountLimit: SMS_ACCOUNT_LIMIT,
@@ -72,6 +82,8 @@ export async function smsStats(): Promise<SmsStats | null> {
     windowHours: SMS_WINDOW_HOURS,
     window: { total: accepted.length, ours: byNumber[from] ?? 0, byNumber, since: windowStart.toISOString() },
     rejectedInWindow: inWindow.filter((m) => String(m.error_code ?? "") === TWILIO_DAILY_LIMIT_CODE).length,
+    nextSlotAt: ageOut(1),
+    underLimitAt: over > 0 ? ageOut(over) : null,
     days: [...days.values()],
     updatedAt: now.toISOString(),
   };

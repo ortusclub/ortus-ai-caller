@@ -11,6 +11,16 @@ const STATUS = {
   crit: { color: "var(--red)", icon: "■", label: "Near limit" },
 };
 
+/** "3:40 PM · in 2h 10m" */
+function whenLabel(iso: string): string {
+  const at = new Date(iso);
+  const mins = Math.max(0, Math.round((at.getTime() - Date.now()) / 60000));
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (mins < 1) return `${time} · any moment now`;
+  const h = Math.floor(mins / 60);
+  return `${time} · in ${h ? `${h}h ` : ""}${mins % 60}m`;
+}
+
 function dayLabel(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
@@ -119,6 +129,13 @@ export default function SmsTracker({ initial }: { initial: SmsStats | null }) {
             {headroom > 0
               ? `${headroom} left before this app pauses its texts.`
               : "No capacity left — new texts are queued and sent automatically when the window frees up."}
+          </p>
+          <p className="mt-1.5 text-[0.75rem] text-gray">
+            {headroom > 0
+              ? stats.nextSlotAt && `Nothing resets at a set time: the oldest text drops out of the window at ${whenLabel(stats.nextSlotAt)}.`
+              : stats.underLimitAt
+                ? `Sending resumes around ${whenLabel(stats.underLimitAt)}, when enough texts age out of the 24h window.`
+                : stats.nextSlotAt && `The oldest text leaves the window at ${whenLabel(stats.nextSlotAt)}.`}
           </p>
           {stats.rejectedInWindow > 0 && (
             <p className="mt-1.5 text-[0.75rem] text-warn">
