@@ -64,7 +64,9 @@ export default function SmsTracker({ initial }: { initial: SmsStats | null }) {
   const pct = Math.min(100, Math.round((used / stats.accountLimit) * 100));
   const headroom = Math.max(0, stats.appLimit - used);
   const status = used >= stats.appLimit ? STATUS.crit : pct >= 80 ? STATUS.warn : STATUS.ok;
-  const meterFill = used >= stats.appLimit ? status.color : pct >= 80 ? STATUS.warn.color : "var(--ink)";
+  const over = used >= stats.appLimit;
+  const barOurs = over ? status.color : "var(--ink)";
+  const barOthers = over ? "color-mix(in srgb, var(--red) 45%, transparent)" : "var(--gray-faint)";
   const max = Math.max(1, ...stats.days.map((d) => d.total));
   const hovered = hover !== null ? stats.days[hover] : null;
   const otherNumbers = Object.entries(stats.window.byNumber)
@@ -83,70 +85,93 @@ export default function SmsTracker({ initial }: { initial: SmsStats | null }) {
       <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-10">
         {/* Rolling window */}
         <div>
-          <div className="label">Sent in the last {stats.windowHours}h (all numbers)</div>
-          <div className="flex items-baseline gap-2 mt-2">
-            <span className="display text-[4rem]">{used}</span>
+          <div className="label">Sent in the last {stats.windowHours}h · all numbers</div>
+
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 mt-2">
+            <span className="display text-[4rem]" style={over ? { color: status.color } : undefined}>
+              {used}
+            </span>
             <span className="text-[0.85rem] text-gray">/ {stats.accountLimit}</span>
+            <span className="tag ml-auto" style={{ color: status.color }}>
+              {status.label}
+            </span>
           </div>
 
+          {/* Stacked meter: this app, then everything else, with a tick at the app's own stop point */}
           <div
-            className="mt-4 h-[6px] rounded-full overflow-hidden bg-hairline-soft relative"
+            className="mt-4 h-[8px] rounded-full overflow-hidden bg-hairline-soft relative flex"
             role="meter"
             aria-valuemin={0}
             aria-valuemax={stats.accountLimit}
             aria-valuenow={used}
-            aria-label="Messages Twilio has accepted account-wide in the rolling window"
+            aria-label="Messages Twilio accepted account-wide in the rolling window"
           >
-            <div className="h-full rounded-full" style={{ width: `${Math.max(pct, used ? 1 : 0)}%`, background: meterFill }} />
+            <div style={{ width: `${Math.min(100, (ours / stats.accountLimit) * 100)}%`, background: barOurs }} />
+            <div style={{ width: `${Math.min(100 - (ours / stats.accountLimit) * 100, (others / stats.accountLimit) * 100)}%`, background: barOthers }} />
             <span
-              className="absolute top-0 bottom-0 w-px bg-gold"
+              className="absolute top-[-2px] bottom-[-2px] w-[2px] bg-gold"
               style={{ left: `${(stats.appLimit / stats.accountLimit) * 100}%` }}
-              title={`This app stops at ${stats.appLimit}`}
+              title={`This app stops sending at ${stats.appLimit}`}
             />
           </div>
 
-          <dl className="mt-5 grid grid-cols-3 border-t border-hairline">
-            <div className="pt-3 pr-3 border-r border-hairline">
-              <dt className="label">This app</dt>
-              <dd className="display text-[1.5rem] mt-1">{ours}</dd>
-            </div>
-            <div className="pt-3 pr-3 pl-4 border-r border-hairline">
-              <dt className="label">Other numbers</dt>
-              <dd className="display text-[1.5rem] mt-1">{others}</dd>
-            </div>
-            <div className="pt-3 pl-4">
-              <dt className="label">Status</dt>
-              <dd className="mt-2 flex items-center gap-1.5 text-[0.8rem] font-medium">
-                <span style={{ color: status.color }} aria-hidden>
-                  {status.icon}
-                </span>
-                {status.label}
-              </dd>
-            </div>
-          </dl>
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[0.75rem]">
+            <span className="inline-flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full" style={{ background: barOurs }} aria-hidden />
+              This app <b className="tabular-nums">{ours}</b>
+            </span>
+            <span className="inline-flex items-center gap-2 text-gray">
+              <span className="h-2 w-2 rounded-full" style={{ background: barOthers }} aria-hidden />
+              Other numbers <b className="tabular-nums">{others}</b>
+            </span>
+            <span className="inline-flex items-center gap-2 text-gray">
+              <span className="h-[2px] w-3 bg-gold" aria-hidden />
+              App stops at <b className="tabular-nums">{stats.appLimit}</b>
+            </span>
+          </div>
 
-          <p className="mt-4 text-[0.75rem] text-gray">
-            {headroom > 0
-              ? `${headroom} left before this app pauses its texts.`
-              : "No capacity left — new texts are queued and sent automatically when the window frees up."}
-          </p>
-          <p className="mt-1.5 text-[0.75rem] text-gray">
-            {headroom > 0
-              ? stats.nextSlotAt && `Nothing resets at a set time: the oldest text drops out of the window at ${whenLabel(stats.nextSlotAt)}.`
-              : stats.underLimitAt
-                ? `Sending resumes around ${whenLabel(stats.underLimitAt)}, when enough texts age out of the 24h window.`
-                : stats.nextSlotAt && `The oldest text leaves the window at ${whenLabel(stats.nextSlotAt)}.`}
-          </p>
-          {stats.rejectedInWindow > 0 && (
-            <p className="mt-1.5 text-[0.75rem] text-warn">
-              Twilio rejected {stats.rejectedInWindow} message{stats.rejectedInWindow === 1 ? "" : "s"} in this window
-              (account limit).
+          {/* What happens next */}
+          <div className="mt-5 rounded-[10px] border border-hairline bg-bg-soft px-4 py-3">
+            <div className="label" style={{ letterSpacing: "0.16em" }}>
+              {headroom > 0 ? "Capacity" : "Sending paused"}
+            </div>
+            <p className="mt-1.5 text-[0.85rem]">
+              {headroom > 0 ? (
+                <>
+                  <b className="tabular-nums">{headroom}</b> texts left before this app pauses.
+                </>
+              ) : stats.underLimitAt ? (
+                <>
+                  Resumes <b>{whenLabel(stats.underLimitAt)}</b> — queued texts go out on their own.
+                </>
+              ) : (
+                <>Queued texts go out as soon as the window frees up.</>
+              )}
             </p>
-          )}
-          {otherNumbers.length > 0 && (
-            <p className="mt-1.5 text-[0.72rem] text-gray">
-              Also sending: {otherNumbers.map(([n, c]) => `${n} (${c})`).join(" · ")}
+            <p className="mt-1 text-[0.72rem] text-gray">
+              Nothing resets at a set time: each text frees its slot {stats.windowHours}h after it was sent
+              {stats.nextSlotAt && headroom > 0 ? `, the next one at ${whenLabel(stats.nextSlotAt)}` : ""}.
             </p>
+          </div>
+
+          {(stats.rejectedInWindow > 0 || otherNumbers.length > 0) && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {stats.rejectedInWindow > 0 && (
+                <span className="tag" style={{ color: "var(--warn)" }}>
+                  {stats.rejectedInWindow} rejected by Twilio
+                </span>
+              )}
+              {otherNumbers.slice(0, 2).map(([n, c]) => (
+                <span key={n} className="tag text-gray">
+                  {n} · {c}
+                </span>
+              ))}
+              {otherNumbers.length > 2 && (
+                <span className="tag text-gray" title={otherNumbers.map(([n, c]) => `${n} (${c})`).join(", ")}>
+                  +{otherNumbers.length - 2} more
+                </span>
+              )}
+            </div>
           )}
         </div>
 
