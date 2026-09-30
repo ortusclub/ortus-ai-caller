@@ -7,10 +7,12 @@ import { useEffect, useState } from "react";
 const ITEMS = [
   { n: "I.", label: "Campaigns", href: "/", match: (p: string) => p === "/" || (p.startsWith("/campaigns/") && p !== "/campaigns/new") },
   { n: "II.", label: "New campaign", href: "/campaigns/new", match: (p: string) => p === "/campaigns/new" },
+  { n: "III.", label: "Replies", href: "/replies", match: (p: string) => p.startsWith("/replies") },
 ];
 
 export function SidebarNav() {
   const pathname = usePathname();
+  const waiting = useWaitingReplies();
   return (
     <nav className="px-3 py-6 space-y-1">
       <div className="label px-4 pb-2" style={{ letterSpacing: "0.18em" }}>
@@ -30,11 +32,44 @@ export function SidebarNav() {
           >
             <span className={`display text-base w-6 ${active ? "text-gold" : "text-gray"}`}>{it.n}</span>
             {it.label}
+            {it.href === "/replies" && waiting > 0 && (
+              <span
+                className="ml-auto rounded-full px-2 py-0.5 text-[0.62rem] tabular-nums font-semibold"
+                style={{ background: "var(--gold)", color: "#0a0a0a" }}
+                title={`${waiting} conversation${waiting === 1 ? "" : "s"} waiting on a reply`}
+              >
+                {waiting}
+              </span>
+            )}
           </Link>
         );
       })}
     </nav>
   );
+}
+
+/** How many conversations are waiting on us, refreshed while the app is open. */
+function useWaitingReplies(): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/replies?count=1", { cache: "no-store" });
+        if (!res.ok) return;
+        const j = await res.json();
+        if (live) setN(Number(j.needs) || 0);
+      } catch {}
+    };
+    const t = setTimeout(load, 0);
+    const i = setInterval(load, 60_000);
+    return () => {
+      live = false;
+      clearTimeout(t);
+      clearInterval(i);
+    };
+  }, []);
+  return n;
 }
 
 /** Dark / Light toggle, same storage key as the Outreach app ('ortus-theme'). */

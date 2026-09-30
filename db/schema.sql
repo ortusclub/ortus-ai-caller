@@ -114,3 +114,7 @@ alter table sms_messages add column if not exists sent_by text not null default 
 alter table sms_messages add column if not exists status text not null default '';
 alter table sms_messages add column if not exists from_number text not null default '';
 create index if not exists sms_lead_idx on sms_messages (lead_id, created_at);
+
+-- 2026-09-30: replies inbox. A thread is "closed" once someone marks it done; a new
+-- inbound message after that timestamp reopens it.
+alter table leads add column if not exists reply_closed_at timestamptz;

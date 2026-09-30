@@ -72,3 +72,14 @@ export async function POST(req: Request, ctx: RouteContext<"/api/leads/[id]/mess
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
   }
 }
+
+/** Mark the conversation done, or put it back in the inbox. */
+export async function PATCH(req: Request, ctx: RouteContext<"/api/leads/[id]/messages">) {
+  if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const { id } = await ctx.params;
+  const { closed } = (await req.json().catch(() => ({}))) as { closed?: boolean };
+  const rows = await sql`update leads set reply_closed_at = ${closed ? new Date().toISOString() : null},
+                           updated_at = now() where id = ${id} returning id`;
+  if (!rows.length) return NextResponse.json({ error: "not found" }, { status: 404 });
+  return NextResponse.json({ ok: true });
+}
