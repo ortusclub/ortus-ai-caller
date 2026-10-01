@@ -377,7 +377,6 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
                 <th>Quality</th>
                 <th className="w-[34%]">Outcome</th>
                 <th>SMS</th>
-                <th className="w-[15%]">Reply</th>
               </tr>
             </thead>
             <tbody>
@@ -404,7 +403,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
               ))}
               {visible.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="!py-10 text-center text-gray">
+                  <td colSpan={8} className="!py-10 text-center text-gray">
                     No leads in this view.
                   </td>
                 </tr>
@@ -491,14 +490,16 @@ function LeadRow({
             </div>
           )}
         </td>
-        <td className="text-[0.75rem] whitespace-nowrap">{l.sms_status}</td>
-        <td className="text-[0.78rem]">
-          <div className="line-clamp-3">{l.last_reply}</div>
+        <td className="text-[0.75rem] whitespace-nowrap">
+          <div>{l.sms_status}</div>
+          {l.last_reply && (
+            <div className="text-[0.68rem] text-gold mt-1">💬 Replied — open to read</div>
+          )}
         </td>
       </tr>
       {open && (
         <tr className="bg-bg-soft hover:!bg-bg-soft">
-          <td colSpan={9} className="!px-6 !py-5 space-y-4 text-[0.85rem]">
+          <td colSpan={8} className="!px-6 !py-5 space-y-4 text-[0.85rem]">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[0.6rem] uppercase tracking-[0.16em] text-gray">
               {l.started_at && <span>Called {fmt(l.started_at)}</span>}
               {l.ended_reason && <span>Ended: {l.ended_reason}</span>}
