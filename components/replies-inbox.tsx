@@ -4,13 +4,22 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Conversation from "./conversation";
 import type { ReplyState, ReplyThread } from "@/lib/replies";
 
-const REPLY_TABS: { key: ReplyState; label: string }[] = [
+const REPLY_TABS: { key: Tab; label: string }[] = [
+  { key: "all", label: "All" },
   { key: "needs", label: "Needs reply" },
   { key: "replied", label: "Replied" },
   { key: "closed", label: "Closed" },
 ];
 
 const STATE_LABEL: Record<ReplyState, string> = { needs: "Needs reply", replied: "Replied", closed: "Done" };
+
+/** Tab counts: "All" is every conversation in this campaign. */
+function count(data: Data | null, tab: Tab): number {
+  if (!data) return 0;
+  return tab === "all" ? data.threads.length : (data.counts[tab] ?? 0);
+}
+
+type Tab = ReplyState | "all";
 
 type Data = { threads: ReplyThread[]; counts: Record<ReplyState, number> };
 
@@ -28,7 +37,9 @@ function ago(ts: string) {
 export default function RepliesInbox({ campaignId }: { campaignId: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<ReplyState>("needs");
+  // "All" by default: a conversation you answer changes state, and people expect it to
+  // stay where they were reading it rather than jump to another tab.
+  const [tab, setTab] = useState<Tab>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,7 +69,7 @@ export default function RepliesInbox({ campaignId }: { campaignId: string }) {
   const matching = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (data?.threads ?? [])
-      .filter((t) => t.state === tab)
+      .filter((t) => tab === "all" || t.state === tab)
       .filter(
         (t) =>
           !needle ||
@@ -101,7 +112,7 @@ export default function RepliesInbox({ campaignId }: { campaignId: string }) {
             className={`chip ${tab === t.key ? "chip-active" : ""}`}
           >
             {t.label}
-            {(data?.counts[t.key] ?? 0) > 0 && <span className="tabular-nums opacity-70">{data!.counts[t.key]}</span>}
+            {count(data, t.key) > 0 && <span className="tabular-nums opacity-70">{count(data, t.key)}</span>}
           </button>
         ))}
         <input
@@ -118,7 +129,7 @@ export default function RepliesInbox({ campaignId }: { campaignId: string }) {
           {data === null && <p className="px-5 py-6 text-[0.85rem] text-gray">Loading…</p>}
           {data !== null && shown.length === 0 && (
             <p className="px-5 py-8 text-[0.85rem] text-gray">
-              {tab === "needs" ? "Nothing waiting on a reply." : q ? "Nothing matches that search." : "Nothing here yet."}
+              {q ? "Nothing matches that search." : tab === "needs" ? "Nothing waiting on a reply." : "Nothing here yet."}
             </p>
           )}
           <ul className="divide-y divide-hairline-soft max-h-[70vh] overflow-auto">
@@ -135,7 +146,13 @@ export default function RepliesInbox({ campaignId }: { campaignId: string }) {
                         {t.first_name || t.phone}
                       </span>
                       <span className="text-[0.6rem] uppercase tracking-[0.14em] text-gray whitespace-nowrap">
-                        {t.state !== tab && <span className="text-gold">{STATE_LABEL[t.state]} · </span>}
+                        {/* In All, say where each one stands — gold for the ones still waiting.
+                            In a single tab, only the thread you're reading can differ. */}
+                        {t.state !== tab && (
+                          <span className={t.state === "needs" ? "text-gold" : undefined}>
+                            {STATE_LABEL[t.state]} ·{" "}
+                          </span>
+                        )}
                         {ago(t.last_at)}
                       </span>
                     </div>
