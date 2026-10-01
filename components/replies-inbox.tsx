@@ -10,6 +10,8 @@ const REPLY_TABS: { key: ReplyState; label: string }[] = [
   { key: "closed", label: "Closed" },
 ];
 
+const STATE_LABEL: Record<ReplyState, string> = { needs: "Needs reply", replied: "Replied", closed: "Done" };
+
 type Data = { threads: ReplyThread[]; counts: Record<ReplyState, number> };
 
 function ago(ts: string) {
@@ -53,7 +55,7 @@ export default function RepliesInbox({ campaignId }: { campaignId: string }) {
     return () => clearInterval(t);
   }, [load]);
 
-  const shown = useMemo(() => {
+  const matching = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (data?.threads ?? [])
       .filter((t) => t.state === tab)
@@ -64,7 +66,11 @@ export default function RepliesInbox({ campaignId }: { campaignId: string }) {
       );
   }, [data, tab, q]);
 
-  const open = shown.find((t) => t.lead_id === openId) ?? shown[0] ?? null;
+  // The conversation you're reading is found among ALL threads, not just the ones in this
+  // tab: answering one moves it from "needs reply" to "replied", and it would otherwise
+  // vanish mid-conversation and hand the panel to someone else's thread.
+  const open = (data?.threads ?? []).find((t) => t.lead_id === openId) ?? matching[0] ?? null;
+  const shown = open && !matching.some((t) => t.lead_id === open.lead_id) ? [open, ...matching] : matching;
 
   async function setClosed(leadId: string, closed: boolean) {
     setBusy(true);
@@ -86,7 +92,14 @@ export default function RepliesInbox({ campaignId }: { campaignId: string }) {
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         {REPLY_TABS.map((t) => (
-          <button key={t.key} onClick={() => setTab(t.key)} className={`chip ${tab === t.key ? "chip-active" : ""}`}>
+          <button
+            key={t.key}
+            onClick={() => {
+              setTab(t.key);
+              setOpenId(null); // follow the tab rather than keeping a thread from the old one
+            }}
+            className={`chip ${tab === t.key ? "chip-active" : ""}`}
+          >
             {t.label}
             {(data?.counts[t.key] ?? 0) > 0 && <span className="tabular-nums opacity-70">{data!.counts[t.key]}</span>}
           </button>
@@ -122,6 +135,7 @@ export default function RepliesInbox({ campaignId }: { campaignId: string }) {
                         {t.first_name || t.phone}
                       </span>
                       <span className="text-[0.6rem] uppercase tracking-[0.14em] text-gray whitespace-nowrap">
+                        {t.state !== tab && <span className="text-gold">{STATE_LABEL[t.state]} · </span>}
                         {ago(t.last_at)}
                       </span>
                     </div>
