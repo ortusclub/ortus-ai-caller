@@ -15,15 +15,32 @@ type Lead = {
   campaign_name: string;
   created_by: string;
   gd_email: string;
+  sms_status: string;
 };
 
 /** The lead, but only if this person can see the campaign it belongs to. */
 async function loadLead(id: string, v: Viewer): Promise<Lead | null> {
   const rows = (await sql`
-    select l.id, l.phone, l.campaign_id, c.sms_from_number, c.name as campaign_name, c.created_by, c.gd_email
+    select l.id, l.phone, l.campaign_id, l.sms_status, c.sms_from_number, c.name as campaign_name,
+           c.created_by, c.gd_email
     from leads l join campaigns c on c.id = l.campaign_id where l.id = ${id}`) as Lead[];
   const lead = rows[0];
   return lead && ownsCampaign(v, lead) ? lead : null;
+}
+
+/**
+ * Why we can't text this number, if we can't. Same checks the sender uses, so the reply
+ * box isn't offered for a number that would only ever be rejected — and a landline is
+ * remembered from what Twilio told us when the follow-up was attempted.
+ */
+function cantText(lead: Lead): string | null {
+  if (!twilioConfigured()) return "Texting isn't set up on this app yet.";
+  const blocked = smsBlockedCountry(lead.phone);
+  if (blocked) return `${blocked} numbers can't receive texts from our Twilio numbers.`;
+  const allowed = canTextFrom(lead.sms_from_number || "", lead.phone);
+  if (allowed !== true) return `Can't text this number — ${allowed}.`;
+  if (/landline/i.test(lead.sms_status)) return "Twilio says this is a landline, so it can't receive texts.";
+  return null;
 }
 
 /** The whole conversation with this lead, oldest first. */
@@ -37,7 +54,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/leads/[id]/mess
   const messages = await sql`
     select id, direction, body, sent_by, from_number, created_at
     from sms_messages where phone = ${lead.phone} order by created_at`;
-  return NextResponse.json({ messages, from: lead.sms_from_number });
+  return NextResponse.json({ messages, from: lead.sms_from_number, cantText: cantText(lead) });
 }
 
 /** Send a reply by hand. Anyone signed in can; we record who. */
@@ -54,10 +71,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/leads/[id]/mess
   if (!twilioConfigured()) return NextResponse.json({ error: "Twilio is not configured" }, { status: 400 });
 
   const from = lead.sms_from_number || undefined;
-  const blocked = smsBlockedCountry(lead.phone);
-  if (blocked) return NextResponse.json({ error: `${blocked} can't receive texts from this number` }, { status: 400 });
-  const allowed = canTextFrom(from ?? "", lead.phone);
-  if (allowed !== true) return NextResponse.json({ error: `Can't send: ${allowed}` }, { status: 400 });
+  const refuse = cantText(lead);
+  if (refuse) return NextResponse.json({ error: refuse }, { status: 400 });
 
   // A person is replying, so the 2-day repeat rule doesn't apply — but Twilio's own
   // account limit still does.

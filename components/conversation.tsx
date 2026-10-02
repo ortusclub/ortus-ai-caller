@@ -31,6 +31,7 @@ export default function Conversation({
 }) {
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [from, setFrom] = useState("");
+  const [cantText, setCantText] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -43,6 +44,7 @@ export default function Conversation({
       if (!res.ok) throw new Error(j.error || "Could not load the conversation");
       setMessages(j.messages ?? []);
       setFrom(j.from || "");
+      setCantText(j.cantText ?? null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setMessages([]);
@@ -124,6 +126,11 @@ export default function Conversation({
           <div ref={endRef} />
         </div>
 
+        {/* No reply box for a number that can't receive one — offering it only invites a
+            message that Twilio would reject. */}
+        {cantText ? (
+          <div className="border-t border-hairline px-4 py-3 text-[0.8rem] text-gray">{cantText}</div>
+        ) : (
         <div className="border-t border-hairline px-4 py-3">
           <textarea
             value={draft}
@@ -149,6 +156,7 @@ export default function Conversation({
           </div>
           {error && <p className="text-[0.78rem] text-bad mt-2">{error}</p>}
         </div>
+        )}
       </div>
     </div>
   );
