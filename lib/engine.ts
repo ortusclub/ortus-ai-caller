@@ -31,10 +31,12 @@ export const DAILY_BUDGET_USD = Number(process.env.DAILY_BUDGET_USD || 100);
 // stop — the SMS window, the calling hours and the blocked-country skip still apply.
 export const MAX_CALLS_PER_RUN = Number(process.env.MAX_CALLS_PER_RUN || 250);
 export const MAX_CALLS_MISSED_CALL = Number(process.env.MAX_CALLS_MISSED_CALL || 0); // 0 = no cap
-// AI calls go one at a time: Vapi allows 10 simultaneous calls account-wide and the sheet
-// engine shares them, so taking more would push someone else's campaign into waiting.
-// Ring-and-drop is a plain Twilio call and takes none of those slots.
-export const MISSED_CALL_CONCURRENCY = Number(process.env.MISSED_CALL_CONCURRENCY || 5);
+// One at a time, for both modes, but for different reasons. AI calls: Vapi allows 10
+// simultaneous calls account-wide and the sheet engine shares them. Ring-and-drop: Vapi
+// isn't involved, but several short calls a second from one number is what carrier
+// analytics scores as robocalling, and a flagged number is worth more than a fast
+// campaign. Raise MISSED_CALL_CONCURRENCY only with that in mind.
+export const MISSED_CALL_CONCURRENCY = Number(process.env.MISSED_CALL_CONCURRENCY || 1);
 export const STALE_CALL_MINUTES = 10;
 const BUDGET_TZ = "Europe/Rome"; // the sheet engine resets its budget at Rome midnight too
 
