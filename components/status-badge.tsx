@@ -34,7 +34,7 @@ const LEAD: Record<string, { color: string; dot?: "solid" | "pulse" | "ring" }> 
   "Spoke to Human": { color: "var(--green)", dot: "solid" },
   Voicemail: { color: "var(--blue)", dot: "solid" },
   "No Answer": { color: "var(--warn)", dot: "solid" },
-  "Calling...": { color: "var(--gold)", dot: "pulse" },
+  "Calling...": { color: "var(--green)", dot: "pulse" }, // live now; gold is reserved for "Next up"
   Queued: { color: "var(--gray)", dot: "ring" },
   Pending: { color: "var(--gray-faint)", dot: "ring" },
   "AI Gatekeeper": { color: "var(--stop)", dot: "solid" },
