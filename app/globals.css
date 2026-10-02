@@ -29,7 +29,7 @@
   color-scheme: light;
 }
 
-:root.theme-dark {
+:root[data-theme="dark"] {
   --bg: #0a0a0a;
   --bg-soft: rgba(255, 255, 255, 0.03);
   --ink: #fafafa;
@@ -159,7 +159,7 @@ body {
     opacity: 0.85;
   }
   /* Dark: Outreach's Start button = transparent pill, gold label, ink border */
-  :root.theme-dark .btn-primary {
+  :root[data-theme="dark"] .btn-primary {
     background: transparent;
     color: var(--gold);
     border-color: var(--ink);

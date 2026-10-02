@@ -76,12 +76,12 @@ function useWaitingReplies(): number {
 export function ThemeToggle() {
   const [dark, setDark] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setDark(document.documentElement.classList.contains("theme-dark")), 0);
+    const t = setTimeout(() => setDark(document.documentElement.dataset.theme === "dark"), 0);
     return () => clearTimeout(t);
   }, []);
   function set(next: boolean) {
     setDark(next);
-    document.documentElement.classList.toggle("theme-dark", next);
+    document.documentElement.dataset.theme = next ? "dark" : "light";
     try {
       localStorage.setItem("ortus-theme", next ? "dark" : "light");
     } catch {}

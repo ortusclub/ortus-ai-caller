@@ -12,7 +12,11 @@ export const metadata: Metadata = {
 };
 
 // Apply the saved theme before first paint (same localStorage key as Outreach: 'ortus-theme').
-const themeScript = `try{var t=localStorage.getItem('ortus-theme');if(t==='dark')document.documentElement.classList.add('theme-dark')}catch(e){}`;
+// It's an attribute, not a class: React renders <html className> itself, so a class it
+// doesn't know about is wiped the next time the root layout re-renders — which is why the
+// theme used to flip on some loads and not others.
+const themeScript =
+  `try{document.documentElement.dataset.theme=localStorage.getItem('ortus-theme')==='dark'?'dark':'light'}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
