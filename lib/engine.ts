@@ -17,6 +17,7 @@ import {
   sendSms,
   SMS_GAP_DAYS,
   textedRecently,
+  MISSED_CALL_RING_SECONDS,
   TWILIO_DAILY_LIMIT_CODE,
   twilioConfigured,
 } from "./twilio";
@@ -226,26 +227,37 @@ export async function dispatch(campaignId: string): Promise<void> {
         order by position limit ${slots} for update skip locked)
       returning *`) as Lead[];
 
+    // Ring-and-drop runs as its own pass: place every call first, wait out the ring once,
+    // then finish them. The leads sit in "Calling..." while their phone is actually
+    // ringing, instead of flashing past it inside the same statement.
+    if (c.call_mode === "missed_call") {
+      const placedNow: Lead[] = [];
+      for (const lead of claimed) {
+        try {
+          const sid = await placeMissedCall(lead.phone, c.sms_from_number || undefined);
+          await sql`update leads set call_id = ${sid}, updated_at = now() where id = ${lead.id}`;
+          placedNow.push(lead);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          await sql`update leads set status = 'Error', status_detail = ${msg.slice(0, 500)}, updated_at = now()
+                    where id = ${lead.id}`;
+        }
+      }
+      await sql`update campaigns set calls_this_run = calls_this_run + ${placedNow.length} where id = ${c.id}`;
+      if (placedNow.length) {
+        await setNote(c.id, `Calling (${placedNow.length} ringing, ${queued - claimed.length} queued)`);
+        await new Promise((r) => setTimeout(r, (MISSED_CALL_RING_SECONDS + 2) * 1000));
+        for (const lead of placedNow) await finishMissedCall(lead.id);
+      }
+      await setNote(c.id, `Calling (0 active, ${queued - claimed.length} queued)`);
+      await finishIfDone(c.id);
+      return;
+    }
+
     let placed = 0;
     let halted = false;
     for (const lead of claimed) {
       try {
-        if (c.call_mode === "missed_call") {
-          // No AI: ring briefly through Twilio so they see a missed call, then text.
-          const sid = await placeMissedCall(lead.phone, c.sms_from_number || undefined);
-          const done = (await sql`
-            update leads set call_id = ${sid}, status = 'Missed Call', ended_at = now(), updated_at = now()
-            where id = ${lead.id} returning *`) as Lead[];
-          placed++;
-          if (done[0]) {
-            await sendFollowupSms(done[0]);
-            const after = (await sql`select sms_status from leads where id = ${lead.id}`)[0] as { sms_status: string };
-            if (after?.sms_status?.startsWith("✅")) {
-              await sql`update leads set status = ${"Missed Call - SMS'd"}, updated_at = now() where id = ${lead.id}`;
-            }
-          }
-          continue;
-        }
         const call = await createCall({
           assistantId: c.assistant_id!,
           phone: lead.phone,
@@ -291,6 +303,19 @@ export async function dispatch(campaignId: string): Promise<void> {
     await finishIfDone(c.id);
   } finally {
     await sql`update campaigns set dispatch_lock = null where id = ${campaignId}`;
+  }
+}
+
+/** The ring is over: record the missed call and send the follow-up text. */
+async function finishMissedCall(leadId: string): Promise<void> {
+  const done = (await sql`
+    update leads set status = 'Missed Call', ended_at = now(), updated_at = now()
+    where id = ${leadId} and status = 'Calling...' returning *`) as Lead[];
+  if (!done[0]) return;
+  await sendFollowupSms(done[0]);
+  const after = (await sql`select sms_status from leads where id = ${leadId}`)[0] as { sms_status: string };
+  if (after?.sms_status?.startsWith("✅")) {
+    await sql`update leads set status = ${"Missed Call - SMS'd"}, updated_at = now() where id = ${leadId}`;
   }
 }
 
@@ -463,6 +488,13 @@ export async function reconcileStaleCalls(): Promise<number> {
     if (!lead.call_id) {
       await sql`update leads set status = 'Error', status_detail = 'Call was never created', updated_at = now()
                 where id = ${lead.id} and status = 'Calling...'`;
+      fixed++;
+      continue;
+    }
+    // Twilio call SIDs start with "CA": a ring-drop whose invocation died during the
+    // wait. There's nothing to ask Vapi about — just finish it.
+    if (lead.call_id.startsWith("CA")) {
+      await finishMissedCall(lead.id);
       fixed++;
       continue;
     }

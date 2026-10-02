@@ -44,12 +44,14 @@ const LEAD: Record<string, { color: string; dot?: "solid" | "pulse" | "ring" }> 
   Cancelled: { color: "var(--gray-faint)" },
 };
 
-export function LeadStatus({ status }: { status: string }) {
-  const s = LEAD[status] ?? { color: "var(--gray)" };
+export function LeadStatus({ status, next }: { status: string; next?: boolean }) {
+  // `next` marks the lead the dispatcher will pick up on its next tick, so a long queue
+  // shows where the campaign has got to rather than a flat wall of "Queued".
+  const s = next ? { color: "var(--gold)", dot: "pulse" as const } : LEAD[status] ?? { color: "var(--gray)" };
   return (
     <span className="tag" style={{ color: s.color }}>
       <Dot kind={s.dot} />
-      {status === "Calling..." ? "Calling" : status}
+      {next ? "Next up" : status === "Calling..." ? "Calling" : status}
     </span>
   );
 }

@@ -146,6 +146,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
   if (loadError) return <p className="mt-6 text-bad">{loadError}</p>;
   if (!data) return <p className="mt-6 label">Loading…</p>;
   const { campaign: c, leads, budget } = data;
+  const nextUpId = c.status === "running" ? leads.find((l) => l.status === "Queued")?.id : undefined;
   const selectableShown = (data?.leads ?? []).filter((l) => RECALLABLE(l.status));
   const visible =
     filter === "All"
@@ -387,6 +388,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
                   open={open === l.id}
                   onToggle={() => setOpen(open === l.id ? null : l.id)}
                   onSent={load}
+                  nextUp={l.id === nextUpId}
                   picked={picked.has(l.id)}
                   onPick={
                     RECALLABLE(l.status)
@@ -441,6 +443,7 @@ function LeadRow({
   open,
   onToggle,
   onSent,
+  nextUp,
   picked,
   onPick,
 }: {
@@ -448,6 +451,7 @@ function LeadRow({
   open: boolean;
   onToggle: () => void;
   onSent: () => void;
+  nextUp: boolean;
   picked: boolean;
   onPick?: () => void;
 }) {
@@ -471,7 +475,7 @@ function LeadRow({
         </td>
         <td className="whitespace-nowrap tabular-nums text-[0.8rem]">{l.phone}</td>
         <td>
-          <LeadStatus status={l.status} />
+          <LeadStatus status={l.status} next={nextUp} />
           {l.call_attempt > 1 && <div className="label mt-1.5">Attempt {l.call_attempt}</div>}
         </td>
         <td>
