@@ -25,7 +25,12 @@ import { noteSmsSent, smsCapacity } from "./sms-stats";
 
 export const SMS_WAITING = "⏳ Waiting for SMS capacity";
 export const DAILY_BUDGET_USD = Number(process.env.DAILY_BUDGET_USD || 100);
-export const MAX_CALLS_PER_RUN = 250;
+// Inherited from the sheet's MAX_CALLS_PER_CAMPAIGN: a hard stop that makes someone look
+// before another 250 AI calls are paid for. Ring-and-drop spends no Vapi money and costs
+// about a cent a call, so the cap would only stop a campaign that nothing else needs to
+// stop — the SMS window, the calling hours and the blocked-country skip still apply.
+export const MAX_CALLS_PER_RUN = Number(process.env.MAX_CALLS_PER_RUN || 250);
+export const MAX_CALLS_MISSED_CALL = Number(process.env.MAX_CALLS_MISSED_CALL || 0); // 0 = no cap
 export const STALE_CALL_MINUTES = 10;
 const BUDGET_TZ = "Europe/Rome"; // the sheet engine resets its budget at Rome midnight too
 
@@ -200,8 +205,9 @@ export async function dispatch(campaignId: string): Promise<void> {
       await setNote(c.id, `Paused: outside calling hours (${c.timezone.split("/").pop()?.replace(/_/g, " ")})`);
       return;
     }
-    if (c.calls_this_run >= MAX_CALLS_PER_RUN) {
-      await setNote(c.id, `Stopped: ${MAX_CALLS_PER_RUN}-call limit per run reached`);
+    const runCap = c.call_mode === "missed_call" ? MAX_CALLS_MISSED_CALL : MAX_CALLS_PER_RUN;
+    if (runCap > 0 && c.calls_this_run >= runCap) {
+      await setNote(c.id, `Stopped: ${runCap}-call limit per run reached`);
       await sql`update campaigns set status = 'paused' where id = ${c.id}`;
       return;
     }
@@ -213,7 +219,7 @@ export async function dispatch(campaignId: string): Promise<void> {
 
     const { queued, calling } = await finishIfDone(c.id);
     if (queued === 0) return;
-    const slots = Math.min(c.concurrency - calling, MAX_CALLS_PER_RUN - c.calls_this_run);
+    const slots = runCap > 0 ? Math.min(c.concurrency - calling, runCap - c.calls_this_run) : c.concurrency - calling;
     if (slots <= 0) {
       await setNote(c.id, `Calling (${calling} active, ${queued} queued)`);
       return;
