@@ -19,6 +19,7 @@ type Row = {
   status: string;
   status_note: string;
   created_by: string;
+  call_mode: string;
   total: number;
   spoke: number;
   pending: number;
@@ -72,6 +73,7 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
       group by c.status`,
     sql`
       select c.id, c.name, c.event_name, c.event_city, c.event_date, c.gd_name, c.status, c.status_note, c.created_by,
+             c.call_mode,
              count(l.*)::int as total,
              count(*) filter (where l.status = 'Spoke to Human')::int as spoke,
              count(*) filter (where l.status in ('Queued','Pending','Calling...'))::int as pending
@@ -161,6 +163,7 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
               event_name: r.event_name,
               event_city: r.event_city,
               event_date: isoDate(r.event_date),
+              call_mode: r.call_mode,
               gd_name: r.gd_name,
               status: r.status,
               status_note: r.status_note,

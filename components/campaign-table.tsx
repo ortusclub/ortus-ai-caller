@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import StatusBadge from "./status-badge";
+import { callModeLabel } from "@/lib/options";
 import { spokenDate } from "@/lib/time";
 
 export type CampaignRow = {
@@ -16,6 +17,7 @@ export type CampaignRow = {
   status: string;
   status_note: string;
   created_by: string;
+  call_mode: string;
   total: number;
   spoke: number;
 };
@@ -97,6 +99,7 @@ export default function CampaignTable({ rows }: { rows: CampaignRow[] }) {
                 />
               </th>
               <th>Campaign</th>
+              <th>Type</th>
               <th>Event</th>
               <th>GD</th>
               <th className="!text-right">Leads</th>
@@ -123,6 +126,7 @@ export default function CampaignTable({ rows }: { rows: CampaignRow[] }) {
                   </Link>
                   <div className="text-[0.72rem] text-gray">{r.created_by}</div>
                 </td>
+                <td className="whitespace-nowrap text-[0.78rem]">{callModeLabel(r.call_mode)}</td>
                 <td>
                   <div>{r.event_name}</div>
                   <div className="text-[0.72rem] text-gray">

@@ -10,6 +10,7 @@ import Conversation from "./conversation";
 import type { Campaign, Lead } from "@/lib/db";
 import { spokenDate, spokenTime } from "@/lib/time";
 import { outcomeFallback } from "@/lib/status";
+import { callModeLabel } from "@/lib/options";
 
 type Data = { campaign: Campaign; leads: Lead[]; budget: { spend: number | null; limit: number } };
 
@@ -165,6 +166,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
             <div className="flex flex-wrap items-center gap-4 mt-1">
               <h1 className="display text-[2.6rem] md:text-[3.4rem] break-all">{c.name}</h1>
               <StatusBadge status={c.status} />
+              <span className="tag">{callModeLabel(c.call_mode)}</span>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">

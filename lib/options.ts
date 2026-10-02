@@ -11,3 +11,10 @@ export function normalizeGuestRange(raw: string): string {
   const s = String(raw ?? "").trim().replace(/\s+/g, " ");
   return s.replace(/(\d)\s*(?:-|–|—|~|\/|to)\s*(\d)/gi, "$1 to $2");
 }
+
+/** How a campaign reaches people — the two chips on the start step. */
+export const CALL_MODES = { ai: "📞 AI call", missed_call: "📭 VM/SMS" } as const;
+
+export function callModeLabel(mode: string): string {
+  return CALL_MODES[mode as keyof typeof CALL_MODES] ?? CALL_MODES.ai;
+}
