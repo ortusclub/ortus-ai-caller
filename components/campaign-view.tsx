@@ -14,7 +14,10 @@ import { callModeLabel } from "@/lib/options";
 
 type Data = { campaign: Campaign; leads: Lead[]; budget: { spend: number | null; limit: number } };
 
-const OUTCOME_GROUPS: { label: string; match: (s: string) => boolean; tone: string }[] = [
+type OutcomeGroup = { label: string; match: (s: string) => boolean; tone: string };
+
+/** AI call campaigns: what Alex found at the other end. */
+const AI_GROUPS: OutcomeGroup[] = [
   { label: "Spoke to Human", match: (s) => s === "Spoke to Human", tone: "var(--green)" },
   { label: "Voicemail", match: (s) => s === "Voicemail", tone: "var(--blue)" },
   { label: "No Answer", match: (s) => s === "No Answer", tone: "var(--warn)" },
@@ -26,6 +29,27 @@ const OUTCOME_GROUPS: { label: string; match: (s: string) => boolean; tone: stri
     tone: "var(--ink)",
   },
 ];
+
+/**
+ * VM/SMS campaigns never speak to anyone, so "Spoke to Human", "Voicemail" and "No Answer"
+ * are permanently zero and the only real outcome — did the text land — hides inside
+ * "Other". These are the questions that actually have answers here.
+ */
+const MISSED_CALL_GROUPS: OutcomeGroup[] = [
+  { label: "Rung + texted", match: (s) => s === "Missed Call - SMS'd", tone: "var(--green)" },
+  { label: "Rung only", match: (s) => s === "Missed Call", tone: "var(--blue)" },
+  { label: "Couldn't reach", match: (s) => s === "Skipped" || s === "Error", tone: "var(--warn)" },
+  { label: "Calling", match: (s) => s === "Calling...", tone: "var(--gold)" },
+  { label: "Queued", match: (s) => s === "Queued" || s === "Pending", tone: "var(--gray)" },
+  {
+    label: "Other",
+    match: (s) =>
+      !["Missed Call", "Missed Call - SMS'd", "Skipped", "Error", "Calling...", "Queued", "Pending"].includes(s),
+    tone: "var(--ink)",
+  },
+];
+
+const groupsFor = (mode: string) => (mode === "missed_call" ? MISSED_CALL_GROUPS : AI_GROUPS);
 
 const LEADS_PER_PAGE = 50;
 
@@ -136,10 +160,12 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
     }
   }
 
+  const groups = groupsFor(data?.campaign.call_mode ?? "ai");
   const counts = useMemo(() => {
     const leads = data?.leads ?? [];
+    const groups = groupsFor(data?.campaign.call_mode ?? "ai");
     return {
-      groups: OUTCOME_GROUPS.map((g) => ({ ...g, n: leads.filter((l) => g.match(l.status)).length })),
+      groups: groups.map((g) => ({ ...g, n: leads.filter((l) => g.match(l.status)).length })),
       sms: leads.filter((l) => l.sms_status.startsWith("✅")).length,
       replies: leads.filter((l) => l.last_reply).length,
       good: leads.filter((l) => l.lead_quality === "GOOD").length,
@@ -156,7 +182,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
       ? leads
       : filter === "Replied"
         ? leads.filter((l) => Boolean(l.last_reply))
-        : leads.filter((l) => OUTCOME_GROUPS.find((g) => g.label === filter)!.match(l.status));
+        : leads.filter((l) => groups.find((g) => g.label === filter)?.match(l.status) ?? true);
   // Clamped rather than reset: a running campaign reloads every 5s and the list can shrink
   // under you, which shouldn't throw you back to page 1 while you're reading page 4.
   const pages = Math.max(1, Math.ceil(visible.length / LEADS_PER_PAGE));
@@ -358,7 +384,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
           </div>
         )}
         <div className="flex flex-wrap gap-2 mb-4">
-          {["All", "Replied", ...OUTCOME_GROUPS.map((g) => g.label)].map((label) => (
+          {["All", "Replied", ...groups.map((g) => g.label)].map((label) => (
             <button
               key={label}
               onClick={() => {
