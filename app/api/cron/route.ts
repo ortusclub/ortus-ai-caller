@@ -18,14 +18,12 @@ export async function GET(req: Request) {
   } catch (e) {
     result.reconcileError = String(e);
   }
+  // Side by side, not one after another: a ring-and-drop campaign holds its tick for the
+  // length of the ring, and that shouldn't delay anyone else's within the same minute.
   const running = await sql`select id from campaigns where status = 'running'`;
-  for (const c of running) {
-    try {
-      await dispatch(c.id);
-    } catch (e) {
-      console.error("dispatch", c.id, e);
-    }
-  }
+  await Promise.all(
+    running.map((c) => dispatch(c.id).catch((e) => console.error("dispatch", c.id, e))),
+  );
   result.running = running.length;
   try {
     result.smsRetried = await retryWaitingSms();
