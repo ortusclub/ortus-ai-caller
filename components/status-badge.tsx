@@ -41,6 +41,7 @@ const LEAD: Record<string, { color: string; dot?: "solid" | "pulse" | "ring" }> 
   "Hung Up (≤30s)": { color: "var(--stop)", dot: "solid" },
   "Number Failed": { color: "var(--red)", dot: "solid" },
   Error: { color: "var(--red)", dot: "solid" },
+  Skipped: { color: "var(--gray)", dot: "ring" },
   Cancelled: { color: "var(--gray-faint)" },
 };
 

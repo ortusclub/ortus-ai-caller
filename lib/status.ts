@@ -239,3 +239,42 @@ export function outcomeFallback(endedReason: string, transcript: string): string
   if (!base) return endedReason ? endedReason.replace(/-/g, " ") : "";
   return transcript.trim() ? `${base} · transcript below` : base;
 }
+
+// ---------------------------------------------------------------------------
+// Twilio errors in plain words
+// ---------------------------------------------------------------------------
+
+/**
+ * Most of what Twilio rejects isn't a fault — it's a number we were never going to
+ * reach: a landline, a country the account isn't cleared for, a route that doesn't
+ * exist. "Twilio 400 (21635: 'To' number cannot be a landline)" tells a GD nothing
+ * they can act on, and dressed in red it reads like the app broke.
+ *
+ * `soft` marks the ones that are a fact about the number rather than a failure.
+ */
+const TWILIO_REASONS: Record<string, { text: string; soft: boolean }> = {
+  "21216": { text: "Calls to this country aren't enabled on our Twilio account", soft: true },
+  "21612": { text: "Our number can't text this country", soft: true },
+  "21614": { text: "Landline — can't receive texts", soft: true },
+  "21635": { text: "Landline — can't receive texts", soft: true },
+  "21211": { text: "Not a valid phone number", soft: true },
+  "21217": { text: "Not a valid phone number", soft: true },
+  "21408": { text: "Texts to this country aren't enabled on our Twilio account", soft: true },
+  "21606": { text: "Our number can't text this number", soft: true },
+  "30003": { text: "Phone is switched off or unreachable", soft: true },
+  "30005": { text: "Number doesn't exist any more", soft: true },
+  "30006": { text: "Landline or unreachable carrier", soft: true },
+  "30007": { text: "Carrier blocked the message as spam", soft: false },
+  "63038": { text: "Daily text limit reached — waiting for capacity", soft: true },
+};
+
+export type TwilioReason = { text: string; soft: boolean };
+
+export function twilioReason(raw: string): TwilioReason {
+  const code = raw.match(/\((\d{4,5}):/)?.[1];
+  const known = code ? TWILIO_REASONS[code] : undefined;
+  if (known) return known;
+  // Unknown code: keep Twilio's own sentence, without the HTTP wrapper and account id.
+  const inner = raw.match(/\(\d+:\s*([^)]+)\)/)?.[1] ?? raw;
+  return { text: inner.replace(/Account AC[0-9a-f]+ /i, "").slice(0, 160), soft: false };
+}

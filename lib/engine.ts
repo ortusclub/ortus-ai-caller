@@ -8,6 +8,7 @@ import {
   FOLLOWUP_SMS_STATUSES,
   leadQuality,
   renderTemplate,
+  twilioReason,
 } from "./status";
 import { smsBlockedCountry } from "./phone";
 import { mailerConfigured, sendMail } from "./mail";
@@ -251,9 +252,9 @@ export async function dispatch(campaignId: string): Promise<void> {
           await sql`update leads set call_id = ${sid}, updated_at = now() where id = ${lead.id}`;
           placedNow.push(lead);
         } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          await sql`update leads set status = 'Error', status_detail = ${msg.slice(0, 500)}, updated_at = now()
-                    where id = ${lead.id}`;
+          const { text, soft } = twilioReason(e instanceof Error ? e.message : String(e));
+          await sql`update leads set status = ${soft ? "Skipped" : "Error"}, status_detail = ${text},
+                      ended_at = now(), updated_at = now() where id = ${lead.id}`;
         }
       }
       await sql`update campaigns set calls_this_run = calls_this_run + ${placedNow.length} where id = ${c.id}`;
@@ -439,7 +440,8 @@ async function sendFollowupSms(lead: Lead) {
     const msg = e instanceof Error ? e.message : String(e);
     // 63038 = account hit Twilio's rolling-24h cap: temporary, so queue it instead of failing.
     if (msg.includes(TWILIO_DAILY_LIMIT_CODE)) return set(SMS_WAITING, body);
-    await set("❌ " + msg.slice(0, 200), body);
+    const { text, soft } = twilioReason(msg);
+    await set(`${soft ? "⏭️ Skipped" : "❌ Not sent"} (${text})`, body);
   }
 }
 
@@ -481,7 +483,9 @@ export async function retryWaitingSms(limit = 25): Promise<number> {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.includes(TWILIO_DAILY_LIMIT_CODE)) break; // still full; leave the rest queued
-      await sql`update leads set sms_status = ${"❌ " + msg.slice(0, 200)}, updated_at = now() where id = ${lead.id}`;
+      const { text, soft } = twilioReason(msg);
+      await sql`update leads set sms_status = ${`${soft ? "⏭️ Skipped" : "❌ Not sent"} (${text})`}, updated_at = now()
+                where id = ${lead.id}`;
     }
   }
   return sent;
