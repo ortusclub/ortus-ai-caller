@@ -27,6 +27,8 @@ const OUTCOME_GROUPS: { label: string; match: (s: string) => boolean; tone: stri
   },
 ];
 
+const LEADS_PER_PAGE = 50;
+
 /** A lead can be re-called once it has a result (not waiting or mid-call). */
 const RECALLABLE = (status: string) => !["Pending", "Queued", "Calling..."].includes(status);
 
@@ -42,6 +44,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
   const [busy, setBusy] = useState("");
   const [actionError, setActionError] = useState("");
   const [filter, setFilter] = useState<string>("All");
+  const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [newLeads, setNewLeads] = useState<UploadLead[]>([]);
@@ -148,13 +151,19 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
   if (!data) return <p className="mt-6 label">Loading…</p>;
   const { campaign: c, leads, budget } = data;
   const nextUpId = c.status === "running" ? leads.find((l) => l.status === "Queued")?.id : undefined;
-  const selectableShown = (data?.leads ?? []).filter((l) => RECALLABLE(l.status));
   const visible =
     filter === "All"
       ? leads
       : filter === "Replied"
         ? leads.filter((l) => Boolean(l.last_reply))
         : leads.filter((l) => OUTCOME_GROUPS.find((g) => g.label === filter)!.match(l.status));
+  // Clamped rather than reset: a running campaign reloads every 5s and the list can shrink
+  // under you, which shouldn't throw you back to page 1 while you're reading page 4.
+  const pages = Math.max(1, Math.ceil(visible.length / LEADS_PER_PAGE));
+  const current = Math.min(page, pages);
+  const start = (current - 1) * LEADS_PER_PAGE;
+  const shown = visible.slice(start, start + LEADS_PER_PAGE);
+  const selectableShown = visible.filter((l) => RECALLABLE(l.status));
 
   return (
     <div className="space-y-8">
@@ -350,7 +359,14 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
         )}
         <div className="flex flex-wrap gap-2 mb-4">
           {["All", "Replied", ...OUTCOME_GROUPS.map((g) => g.label)].map((label) => (
-            <button key={label} onClick={() => setFilter(label)} className={`chip ${filter === label ? "chip-active" : ""}`}>
+            <button
+              key={label}
+              onClick={() => {
+                setFilter(label);
+                setPage(1);
+              }}
+              className={`chip ${filter === label ? "chip-active" : ""}`}
+            >
               {label}
               {label === "Replied" && counts.replies > 0 && (
                 <span className="tabular-nums opacity-70">{counts.replies}</span>
@@ -365,7 +381,8 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
                 <th className="!pr-0 w-8">
                   <input
                     type="checkbox"
-                    aria-label="Select all shown leads"
+                    aria-label={`Select all ${selectableShown.length} leads in this view`}
+                    title={`Select all ${selectableShown.length} in this view, across pages`}
                     checked={selectableShown.length > 0 && selectableShown.every((l) => picked.has(l.id))}
                     disabled={selectableShown.length === 0}
                     onChange={(e) =>
@@ -383,7 +400,7 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
               </tr>
             </thead>
             <tbody>
-              {visible.map((l) => (
+              {shown.map((l) => (
                 <LeadRow
                   key={l.id}
                   lead={l}
@@ -415,6 +432,34 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
             </tbody>
           </table>
         </div>
+        {visible.length > 0 && (
+          <div className="flex flex-wrap items-center gap-4 mt-3 text-[0.62rem] uppercase tracking-[0.16em] text-gray">
+            <span className="tabular-nums">
+              {start + 1}–{start + shown.length} of {visible.length}
+            </span>
+            {pages > 1 && (
+              <div className="ml-auto flex items-center gap-2">
+                <button
+                  onClick={() => setPage(current - 1)}
+                  disabled={current === 1}
+                  className="chip disabled:opacity-35"
+                >
+                  ← Previous
+                </button>
+                <span className="tabular-nums px-1">
+                  Page {current} / {pages}
+                </span>
+                <button
+                  onClick={() => setPage(current + 1)}
+                  disabled={current === pages}
+                  className="chip disabled:opacity-35"
+                >
+                  Next →
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );
