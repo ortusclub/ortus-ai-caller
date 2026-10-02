@@ -75,8 +75,20 @@ function useWaitingReplies(): number {
 /** Dark / Light toggle, same storage key as the Outreach app ('ortus-theme'). */
 export function ThemeToggle() {
   const [dark, setDark] = useState(false);
+  // localStorage is the truth; the attribute is only how the CSS reads it. Re-assert it
+  // after hydration: the pre-paint script sets an attribute React never rendered, and if
+  // hydration bails out React rebuilds the document from its own tree without it — which
+  // is how a refresh could land you back in light.
   useEffect(() => {
-    const t = setTimeout(() => setDark(document.documentElement.dataset.theme === "dark"), 0);
+    const t = setTimeout(() => {
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem("ortus-theme");
+      } catch {}
+      const isDark = saved === "dark";
+      document.documentElement.dataset.theme = isDark ? "dark" : "light";
+      setDark(isDark);
+    }, 0);
     return () => clearTimeout(t);
   }, []);
   function set(next: boolean) {
