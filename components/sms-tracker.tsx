@@ -97,9 +97,7 @@ export default function SmsTracker({
   const barOthers = over ? "color-mix(in srgb, var(--red) 45%, transparent)" : "var(--gray-faint)";
   const max = Math.max(1, ...stats.days.map((d) => d.total));
   const hovered = hover !== null ? stats.days[hover] : null;
-  const otherNumbers = Object.entries(stats.window.byNumber)
-    .filter(([n]) => n !== stats.from)
-    .sort((a, b) => b[1] - a[1]);
+  const allNumbers = Object.entries(stats.window.byNumber).sort((a, b) => b[1] - a[1]);
 
   return (
     <section className="card px-[26px] py-[22px]">
@@ -150,7 +148,7 @@ export default function SmsTracker({
             </span>
             <span className="inline-flex items-center gap-2 text-gray">
               <span className="h-2 w-2 rounded-full" style={{ background: barOthers }} aria-hidden />
-              Other numbers <b className="tabular-nums">{others}</b>
+              Everything else <b className="tabular-nums">{others}</b>
             </span>
             <span className="inline-flex items-center gap-2 text-gray">
               <span className="h-[2px] w-3 bg-gold" aria-hidden />
@@ -303,16 +301,15 @@ export default function SmsTracker({
       </div>
 
       <div className="mt-6 pt-4 border-t border-hairline flex flex-wrap items-center gap-2">
+          {/* Numbers are shared: this app and the sheet both send from them, so a number
+              can't be labelled as belonging to either. */}
           <span className="label !inline mr-1">Senders on this account</span>
-          <span className="tag" style={{ color: barOurs }} title="The number this app sends from">
-            {stats.from} · {ours} · this app
-          </span>
-          {otherNumbers.map(([n, c]) => (
+          {allNumbers.map(([n, c]) => (
             <span key={n} className="tag text-gray">
               {n} · {c}
             </span>
           ))}
-          {otherNumbers.length === 0 && <span className="text-[0.75rem] text-gray">No other numbers sending.</span>}
+          {allNumbers.length === 0 && <span className="text-[0.75rem] text-gray">No numbers sending.</span>}
       </div>
     </section>
   );

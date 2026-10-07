@@ -1,4 +1,4 @@
-import { kvCached, kvGet, kvSet, kvSetJson } from "./db";
+import { kvCached, kvGet, kvSet, kvSetJson, sql } from "./db";
 import {
   accountWindow,
   dailyOutboundCounts,
@@ -19,7 +19,7 @@ export type SmsStats = {
   accountLimit: number; // Twilio's own rolling-24h cap for the whole account
   appLimit: number; // where this app stops, to leave headroom
   windowHours: number;
-  window: SmsWindow; // what Twilio counts right now
+  window: SmsWindow; // what Twilio counts right now; `ours` is read from our own log
   rejectedInWindow: number; // messages Twilio refused with 63038
   // The window rolls, so nothing "resets": capacity returns as old messages age out.
   nextSlotAt: string | null; // when the oldest message leaves the window (one slot frees)
@@ -49,7 +49,17 @@ export async function smsStats(): Promise<SmsStats | null> {
   // Only the rolling window needs the message list (for the per-number split); the 7-day
   // history comes from Twilio's usage records, which is one request instead of a week of pages.
   const windowStart = new Date(now.getTime() - SMS_WINDOW_HOURS * 3600_000);
-  const [inWindow, usage] = await Promise.all([outboundSince(windowStart), dailyOutboundCounts(7)]);
+  // "Ours" comes from our own message log, not from the number: campaigns choose which
+  // number they text from, and other Ortus systems send from those same numbers — counting
+  // by number credited this app with texts it never sent.
+  const [inWindow, usage, ourMessages] = await Promise.all([
+    outboundSince(windowStart),
+    dailyOutboundCounts(7),
+    sql`select created_at from sms_messages
+         where direction = 'outbound' and created_at > ${new Date(now.getTime() - 7 * 86400_000).toISOString()}`,
+  ]);
+  const ourTimes = (ourMessages as { created_at: string }[]).map((m) => new Date(m.created_at));
+  const oursInWindow = ourTimes.filter((t) => t > windowStart).length;
   const accepted = inWindow.filter(wasAccepted);
   const byNumber: Record<string, number> = {};
   for (const m of accepted) byNumber[m.from] = (byNumber[m.from] ?? 0) + 1;
@@ -59,13 +69,17 @@ export async function smsStats(): Promise<SmsStats | null> {
     const key = dayKey(new Date(now.getTime() - i * 86400_000));
     days.set(key, { date: key, total: usage[key] ?? 0, ours: 0, failed: 0 });
   }
-  // "ours" and "failed" are only known for the messages we listed (the last 24h).
+  // "failed" is only known for the messages we listed (the last 24h); "ours" is whatever
+  // this app recorded itself sending.
   for (const m of inWindow) {
     if (!wasAccepted(m)) continue;
     const bucket = days.get(dayKey(new Date(m.date_sent ?? m.date_created)));
     if (!bucket) continue;
-    if (m.from === from) bucket.ours++;
     if (m.status === "failed" || m.status === "undelivered") bucket.failed++;
+  }
+  for (const t of ourTimes) {
+    const bucket = days.get(dayKey(t));
+    if (bucket) bucket.ours++;
   }
 
   // When does capacity come back? Each accepted message frees its slot 24h after it was sent.
@@ -80,7 +94,7 @@ export async function smsStats(): Promise<SmsStats | null> {
     accountLimit: SMS_ACCOUNT_LIMIT,
     appLimit: SMS_APP_LIMIT,
     windowHours: SMS_WINDOW_HOURS,
-    window: { total: accepted.length, ours: byNumber[from] ?? 0, byNumber, since: windowStart.toISOString() },
+    window: { total: accepted.length, ours: oursInWindow, byNumber, since: windowStart.toISOString() },
     rejectedInWindow: inWindow.filter((m) => String(m.error_code ?? "") === TWILIO_DAILY_LIMIT_CODE).length,
     nextSlotAt: ageOut(1),
     underLimitAt: over > 0 ? ageOut(over) : null,
