@@ -4,16 +4,26 @@ if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is not set");
 }
 
-// Cloud SQL (Postgres) reached via the in-pod cloud-sql-proxy on localhost — plain
-// TCP, no TLS (the proxy terminates it). `postgres` gives the same sql`…` tagged-
-// template API the code already uses; results are array-like, so call sites that do
-// rows[0] / .map / for-of keep working. DATABASE_URL may disable TLS via ?sslmode=disable.
-export const sql = postgres(process.env.DATABASE_URL, {
-  ssl: false,
-  // One long-lived pool for this single-pod app.
-  max: 10,
-  idle_timeout: 30,
-});
+// Cloud SQL (Postgres) over a local, no-TLS connection — either the cloud-sql-proxy
+// on 127.0.0.1 (GKE) or Cloud Run's Cloud SQL unix socket. `postgres` gives the same
+// sql`…` tagged-template API; results are array-like so rows[0]/.map/for-of keep working.
+const _dbBase = { ssl: false as const, max: 10, idle_timeout: 30 };
+// Cloud Run passes the socket as "postgres://user:pass@/db?host=/cloudsql/CONN". The
+// empty host makes new URL() (which postgres uses to parse a URL) throw ERR_INVALID_URL,
+// so detect that shape and pass connection OPTIONS instead. A normal host:port URL
+// (the proxy) is passed through unchanged.
+const _sock = (process.env.DATABASE_URL || "").match(
+  /^postgres(?:ql)?:\/\/([^:@/]+):([^@]+)@\/([^?]+)\?host=(.+)$/
+);
+export const sql = _sock
+  ? postgres({
+      ..._dbBase,
+      host: _sock[4],
+      database: _sock[3],
+      username: _sock[1],
+      password: decodeURIComponent(_sock[2]),
+    })
+  : postgres(process.env.DATABASE_URL, _dbBase);
 
 export type Campaign = {
   id: string;
