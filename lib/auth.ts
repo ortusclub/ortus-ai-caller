@@ -59,6 +59,48 @@ export async function currentViewer(): Promise<Viewer | null> {
   return email ? { email, admin: isAdmin(email) } : null;
 }
 
+/** Constant-time string compare (avoids leaking the token via timing). */
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  // timingSafeEqual throws on length mismatch, so gate on length first.
+  if (bufA.length !== bufB.length) return false;
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  return require("node:crypto").timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Viewer for an API request, from EITHER:
+ *  - a trusted machine caller (the Ortus Outreach desktop app): a valid
+ *    `Authorization: Bearer <AI_CALLER_API_TOKEN>` plus an `x-operator-email`
+ *    header naming the operator it's acting as. The token proves the app is
+ *    trusted; the operator email drives the same per-operator ownership scoping
+ *    a human session would. Mirrors the scraper engine's shared-token bridge.
+ *  - otherwise, the Google (Auth.js) session (`currentViewer()`).
+ * Returns null when neither authenticates.
+ */
+export async function resolveViewer(req: Request): Promise<Viewer | null> {
+  const token = (process.env.AI_CALLER_API_TOKEN || "").trim();
+  const header = req.headers.get("authorization") || "";
+  if (token && header.startsWith("Bearer ")) {
+    const given = header.slice(7).trim();
+    if (timingSafeEqualStr(given, token)) {
+      const email = (req.headers.get("x-operator-email") || "").trim().toLowerCase();
+      // A valid token still needs a known, allowed operator to act as — we never
+      // fall through to the session when the token was presented.
+      return email && isAllowedEmail(email) ? { email, admin: isAdmin(email) } : null;
+    }
+    // Bad token presented → reject outright, don't try the session.
+    return null;
+  }
+  return currentViewer();
+}
+
+/** Email variant of resolveViewer(), for routes that only need the operator email. */
+export async function resolveUserEmail(req: Request): Promise<string | null> {
+  return (await resolveViewer(req))?.email ?? null;
+}
+
 /**
  * The value to compare campaign ownership against in a query: an admin gets '', which the
  * queries read as "no restriction".

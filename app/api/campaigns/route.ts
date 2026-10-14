@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { currentUserEmail, currentViewer, scopeEmail } from "@/lib/auth";
+import { resolveUserEmail, resolveViewer, scopeEmail } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { cleanLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
 import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 
 export const maxDuration = 60;
 
-export async function GET() {
-  const viewer = await currentViewer();
+export async function GET(req: Request) {
+  const viewer = await resolveViewer(req);
   if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const scope = scopeEmail(viewer); // '' for an admin = every campaign
   const rows = await sql`
@@ -45,7 +45,7 @@ const required: (keyof Body)[] = [
 ];
 
 export async function POST(req: Request) {
-  const email = await currentUserEmail();
+  const email = await resolveUserEmail(req);
   if (!email) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   let body: Body;

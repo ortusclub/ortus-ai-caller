@@ -1,11 +1,11 @@
 import { after, NextResponse } from "next/server";
-import { currentViewer, ownsCampaign } from "@/lib/auth";
+import { currentViewer, resolveViewer, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
 import { cachedDailySpend, dailySpend, DAILY_BUDGET_USD } from "@/lib/engine";
 import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 
-export async function GET(_req: Request, ctx: RouteContext<"/api/campaigns/[id]">) {
-  const viewer = await currentViewer();
+export async function GET(req: Request, ctx: RouteContext<"/api/campaigns/[id]">) {
+  const viewer = await resolveViewer(req);
   if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "not found" }, { status: 404 });

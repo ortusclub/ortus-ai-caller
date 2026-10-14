@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { currentUserEmail, isAdmin, ownsCampaign } from "@/lib/auth";
+import { resolveUserEmail, isAdmin, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
 import { dispatch } from "@/lib/engine";
 import { RETRYABLE_STATUSES } from "@/lib/status";
@@ -22,7 +22,7 @@ type Body = {
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/action">) {
-  const email = await currentUserEmail();
+  const email = await resolveUserEmail(req);
   if (!email) return bad("unauthorized", 401);
   const { id } = await ctx.params;
   const c = await getCampaign(id);

@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 PROJECT="salesnav-scraper-prod"
 REGION="us-east4"
 USCONN="${PROJECT}:${REGION}:ai-caller-us"
-IMAGE="asia-southeast1-docker.pkg.dev/${PROJECT}/salesnav-images/ai-caller:v3"
+IMAGE="asia-southeast1-docker.pkg.dev/${PROJECT}/salesnav-images/ai-caller:v4"
 PASS_FILE="${HOME}/.claude/jobs/61dd0213/tmp/aic_us_db_pass.txt"
 ENVIN=".env.gke.local"
 
@@ -41,6 +41,9 @@ done < "$ENVIN"
   printf 'AUTH_URL: "https://caller.ortusclub.com"\n'
   printf 'AUTH_TRUST_HOST: "true"\n'
   printf 'NODE_ENV: "production"\n'
+  # Shared token that lets the Ortus Outreach desktop app call this API
+  # server-to-server (matches the app's hard-coded AI_CALLER_TOKEN).
+  printf 'AI_CALLER_API_TOKEN: "ortus2026caller"\n'
 } >> "$ENVYAML"
 
 echo "▸ Deploying ai-caller to Cloud Run (${REGION}) + Cloud SQL ${USCONN}…"
