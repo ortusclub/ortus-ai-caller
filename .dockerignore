@@ -1,0 +1,11 @@
+.git
+.github
+.next
+node_modules
+.vercel
+.env*
+npm-debug.log*
+*.md
+k8s
+scripts/_tmp*
+.DS_Store

@@ -1,0 +1,18 @@
+# ClusterIP: exposes the pod inside the cluster on port 80 -> 3000. The Ingress
+# (22-ingress.yaml) terminates external HTTPS and routes to this. The every-minute
+# CronJob also hits this service directly (in-cluster, no public round-trip).
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-caller
+  namespace: ai-caller
+  annotations:
+    cloud.google.com/backend-config: '{"default": "ai-caller-bc"}'
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ai-caller
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

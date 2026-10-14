@@ -86,14 +86,14 @@ async function CampaignList({ searchParams }: { searchParams: Promise<Record<str
       limit ${PAGE_SIZE} offset ${(f.page - 1) * PAGE_SIZE}`,
   ]);
   const statusCounts: Record<string, number> = { all: 0 };
-  for (const r of counts as { status: string; n: number }[]) {
+  for (const r of counts as unknown as { status: string; n: number }[]) {
     statusCounts[r.status] = r.n;
     statusCounts.all += r.n;
   }
   const matching = f.status ? (statusCounts[f.status] ?? 0) : statusCounts.all;
   const pages = Math.max(1, Math.ceil(matching / PAGE_SIZE));
   const filtered = Boolean(f.q || f.status || (viewer.admin && f.mine));
-  const list = rows as Row[];
+  const list = rows as unknown as Row[];
 
   // Cached only — the panel refreshes itself client-side so Twilio never blocks the page.
   let stats: SmsStats | null = null;

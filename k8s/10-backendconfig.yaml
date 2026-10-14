@@ -1,0 +1,16 @@
+# Extends the GKE load balancer's backend timeout (default 30s) and points its
+# health check at /api/health. Some API calls (CSV export, a test call to Vapi)
+# can take longer than 30s, so give them headroom.
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: ai-caller-bc
+  namespace: ai-caller
+spec:
+  timeoutSec: 120
+  connectionDraining:
+    drainingTimeoutSec: 60
+  healthCheck:
+    type: HTTP
+    requestPath: /api/health
+    port: 3000

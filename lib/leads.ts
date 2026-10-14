@@ -1,3 +1,4 @@
+import type { Sql, TransactionSql } from "postgres";
 import { sql } from "./db";
 import { checkPhone, cleanEmail } from "./phone";
 
@@ -32,9 +33,17 @@ export function cleanLeads(input: IncomingLead[]): CleanLead[] {
   return out;
 }
 
-/** INSERT query for a campaign's leads (positions 1..n). Returned unexecuted so it can join a transaction. */
-export function insertLeadsQuery(campaignId: string, leads: CleanLead[], onlyIfDraft = false) {
-  return sql`
+/**
+ * INSERT query for a campaign's leads (positions 1..n). Pass a transaction handle as
+ * `db` to run it inside `sql.begin(...)`; defaults to the shared pool otherwise.
+ */
+export function insertLeadsQuery(
+  campaignId: string,
+  leads: CleanLead[],
+  onlyIfDraft = false,
+  db: Sql | TransactionSql = sql,
+) {
+  return db`
     insert into leads (campaign_id, position, first_name, phone, email, record_id, email_verification)
     select ${campaignId}::uuid, pos, fn, ph, em, rid, ev
     from unnest(${leads.map((_, i) => i + 1)}::int[], ${leads.map((l) => l.firstName)}::text[],

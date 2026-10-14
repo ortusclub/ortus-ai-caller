@@ -58,7 +58,7 @@ export async function smsStats(): Promise<SmsStats | null> {
     sql`select created_at from sms_messages
          where direction = 'outbound' and created_at > ${new Date(now.getTime() - 7 * 86400_000).toISOString()}`,
   ]);
-  const ourTimes = (ourMessages as { created_at: string }[]).map((m) => new Date(m.created_at));
+  const ourTimes = (ourMessages as unknown as { created_at: string }[]).map((m) => new Date(m.created_at));
   const oursInWindow = ourTimes.filter((t) => t > windowStart).length;
   const accepted = inWindow.filter(wasAccepted);
   const byNumber: Record<string, number> = {};

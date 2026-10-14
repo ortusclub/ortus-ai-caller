@@ -1,0 +1,37 @@
+# External HTTPS for caller.ortusclub.com. GKE provisions + renews the TLS cert
+# (ManagedCertificate) once DNS points the domain at the reserved static IP.
+#
+# Prereqs (deploy.sh / runbook handle these):
+#   - global static IP reserved:  gcloud compute addresses create ai-caller-ip --global
+#   - DNS A record caller.ortusclub.com -> that IP (Cloudflare, DNS-only/grey-cloud,
+#     so GKE's cert validation + LB see the real origin)
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: ai-caller-cert
+  namespace: ai-caller
+spec:
+  domains:
+    - caller.ortusclub.com
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ai-caller
+  namespace: ai-caller
+  annotations:
+    networking.gke.io/managed-certificates: "ai-caller-cert"
+    kubernetes.io/ingress.class: "gce"
+    kubernetes.io/ingress.global-static-ip-name: "ai-caller-ip"
+spec:
+  rules:
+    - host: caller.ortusclub.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ai-caller
+                port:
+                  number: 80

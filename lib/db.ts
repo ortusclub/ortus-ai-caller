@@ -1,10 +1,19 @@
-import { neon } from "@neondatabase/serverless";
+import postgres from "postgres";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is not set");
 }
 
-export const sql = neon(process.env.DATABASE_URL);
+// Cloud SQL (Postgres) reached via the in-pod cloud-sql-proxy on localhost — plain
+// TCP, no TLS (the proxy terminates it). `postgres` gives the same sql`…` tagged-
+// template API the code already uses; results are array-like, so call sites that do
+// rows[0] / .map / for-of keep working. DATABASE_URL may disable TLS via ?sslmode=disable.
+export const sql = postgres(process.env.DATABASE_URL, {
+  ssl: false,
+  // One long-lived pool for this single-pod app.
+  max: 10,
+  idle_timeout: 30,
+});
 
 export type Campaign = {
   id: string;

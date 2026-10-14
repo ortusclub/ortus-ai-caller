@@ -1,0 +1,45 @@
+# Replaces Vercel Cron (vercel.json: "* * * * *"). Every minute it calls the
+# app's /api/cron over the in-cluster Service (no public round-trip), with the
+# same Bearer CRON_SECRET the route checks. This is the safety net that resolves
+# stuck calls, refills concurrency, resumes after the calling window opens, and
+# pulls SMS replies.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ai-caller-cron
+  namespace: ai-caller
+spec:
+  schedule: "* * * * *"
+  # SUSPENDED until cutover. Vercel and GKE share the same Neon DB, so two active
+  # crons would double-dispatch real phone calls. Go-live is a single ordered flip:
+  # pause the Vercel deployment's cron, THEN unsuspend this one:
+  #   kubectl -n ai-caller patch cronjob ai-caller-cron -p '{"spec":{"suspend":false}}'
+  suspend: true
+  # Never let two ticks overlap, and don't pile up missed runs.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 30
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 90
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: tick
+              image: curlimages/curl:8.11.0
+              env:
+                - name: CRON_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: ai-caller-secrets
+                      key: CRON_SECRET
+              command:
+                - /bin/sh
+                - -c
+                - >
+                  curl -fsS --max-time 75
+                  -H "Authorization: Bearer $CRON_SECRET"
+                  http://ai-caller.ai-caller.svc.cluster.local/api/cron
