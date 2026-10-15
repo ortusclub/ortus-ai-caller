@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { currentViewer, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
-import { cleanLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
+import { cleanLeads, capLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
 
 export const maxDuration = 60;
 
@@ -25,7 +25,7 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/campaigns/[id]/l
   if (body.leads.length > MAX_LEADS)
     return NextResponse.json({ error: `Max ${MAX_LEADS} leads per campaign` }, { status: 400 });
 
-  const leads = cleanLeads(body.leads);
+  const { leads, capped, cap } = capLeads(cleanLeads(body.leads));
   if (!leads.length) return NextResponse.json({ error: "No valid phone numbers in the CSV" }, { status: 400 });
 
   // One transaction; both statements re-check the campaign is still a draft.
@@ -35,5 +35,5 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/campaigns/[id]/l
     await insertLeadsQuery(id, leads, true, tx);
   });
   const [{ n }] = (await sql`select count(*)::int as n from leads where campaign_id = ${id}`) as { n: number }[];
-  return NextResponse.json({ ok: true, leads: n });
+  return NextResponse.json({ ok: true, leads: n, capped, cap });
 }

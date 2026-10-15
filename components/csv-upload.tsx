@@ -35,6 +35,10 @@ type ParsedLead = Omit<UploadLead, "phone"> & {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+// Per-campaign lead cap. Uploads over this are truncated to the first CAP valid leads.
+// Keep in sync with LEAD_CAP in lib/leads.ts (and the app's DIALER_LEAD_CAP).
+const CAP = 250;
+
 function downloadSample() {
   const csv =
     "Record ID,First Name,First Phone,Email,Email Verification\n201968247364,Jane,+14155550123,jane@example.com,96\n136262018308,Marco,+393331234567,marco@example.com,100\n";
@@ -59,6 +63,7 @@ export default function CsvUpload({ onChange }: { onChange: (leads: UploadLead[]
       invalid: leads.length - valid.length,
       warned: valid.filter((l) => l.warning).length,
       emailsRemoved: valid.filter((l) => l.emailRemoved).length,
+      capped: Math.max(0, valid.length - CAP), // dropped above the per-campaign cap
     };
   }, [leads]);
 
@@ -67,6 +72,7 @@ export default function CsvUpload({ onChange }: { onChange: (leads: UploadLead[]
     onChange(
       parsed
         .filter((l) => !l.error)
+        .slice(0, CAP) // cap to the per-campaign limit — the first CAP valid leads
         .map((l) => ({
           firstName: l.firstName,
           phone: l.e164!,
@@ -137,7 +143,8 @@ export default function CsvUpload({ onChange }: { onChange: (leads: UploadLead[]
     <div>
       <p className="text-[0.85rem] text-gray mb-5">
         Columns: <b>First Name</b>, <b>First Phone</b>, <b>Email</b> (optional: <b>Record ID</b>,{" "}
-        <b>Email Verification</b>). Phone numbers must include the country code (e.g. +44…, +1…).{" "}
+        <b>Email Verification</b>). Phone numbers must include the country code (e.g. +44…, +1…). Up to {CAP} leads
+        per campaign.{" "}
         <button type="button" onClick={downloadSample} className="text-ink underline underline-offset-4 decoration-gold">
           Download a sample
         </button>
@@ -172,8 +179,13 @@ export default function CsvUpload({ onChange }: { onChange: (leads: UploadLead[]
         <div className="mt-6">
           <div className="flex flex-wrap gap-2 mb-4">
             <span className="tag" style={{ color: "var(--green)" }}>
-              {stats.valid} ready to call
+              {Math.min(stats.valid, CAP)} ready to call
             </span>
+            {stats.capped > 0 && (
+              <span className="tag" style={{ color: "var(--warn)" }}>
+                {stats.capped} over the {CAP} cap — not included
+              </span>
+            )}
             {stats.invalid > 0 && (
               <span className="tag" style={{ color: "var(--red)" }}>
                 {stats.invalid} skipped
