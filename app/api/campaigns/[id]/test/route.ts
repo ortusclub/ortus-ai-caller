@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUserEmail, isAdmin, ownsCampaign } from "@/lib/auth";
+import { resolveUserEmail, isAdmin, ownsCampaign } from "@/lib/auth";
 import { getCampaign } from "@/lib/db";
 import { testCall } from "@/lib/engine";
 import { checkPhone } from "@/lib/phone";
@@ -11,7 +11,8 @@ export const maxDuration = 60;
  * settings currently chosen on the start step. Touches no leads and no campaign stats.
  */
 export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/test">) {
-  const email = await currentUserEmail();
+  // Accept the desktop app's token too (same as the create/edit/action routes).
+  const email = await resolveUserEmail(req);
   if (!email) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
   const campaign = await getCampaign(id);
