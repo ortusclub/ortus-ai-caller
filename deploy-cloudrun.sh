@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 PROJECT="salesnav-scraper-prod"
 REGION="us-east4"
 USCONN="${PROJECT}:${REGION}:ai-caller-us"
-IMAGE="asia-southeast1-docker.pkg.dev/${PROJECT}/salesnav-images/ai-caller:v10"
+IMAGE="asia-southeast1-docker.pkg.dev/${PROJECT}/salesnav-images/ai-caller:v11"
 PASS_FILE="${HOME}/.claude/jobs/61dd0213/tmp/aic_us_db_pass.txt"
 ENVIN=".env.gke.local"
 
