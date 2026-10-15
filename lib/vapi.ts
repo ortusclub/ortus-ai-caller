@@ -49,6 +49,11 @@ export async function createCall(params: {
       metadata: params.metadata,
       assistantOverrides: {
         variableValues: params.variableValues,
+        // Cap the call so a no-answer that connects to voicemail / ringback / dead
+        // air can't drift to Vapi's ~10-min default — it ends here and the next
+        // lead dials. Tunable via VAPI_MAX_CALL_SECONDS. A real outreach call
+        // (confirm identity + follow up on the invite) is well under this.
+        maxDurationSeconds: Number(process.env.VAPI_MAX_CALL_SECONDS) || 240,
         // Send this call's end-of-call report to THIS app, not to the assistant's default
         // server URL (the Apps Script sheet engine).
         server: {

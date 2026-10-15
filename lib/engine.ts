@@ -38,7 +38,11 @@ export const MAX_CALLS_MISSED_CALL = Number(process.env.MAX_CALLS_MISSED_CALL ||
 // analytics scores as robocalling, and a flagged number is worth more than a fast
 // campaign. Raise MISSED_CALL_CONCURRENCY only with that in mind.
 export const MISSED_CALL_CONCURRENCY = Number(process.env.MISSED_CALL_CONCURRENCY || 1);
-export const STALE_CALL_MINUTES = 10;
+// How long a lead can sit in "Calling..." before the cron safety-net asks Vapi
+// directly (for when the end-of-call webhook was missed). Kept just above the
+// call cap (VAPI_MAX_CALL_SECONDS ≈ 4 min) so a genuinely-ended call that lost
+// its webhook still reconciles within ~5 min, not 10.
+export const STALE_CALL_MINUTES = Number(process.env.STALE_CALL_MINUTES) || 5;
 const BUDGET_TZ = "Europe/Rome"; // the sheet engine resets its budget at Rome midnight too
 
 export const DEFAULT_SMS_TEMPLATE =
