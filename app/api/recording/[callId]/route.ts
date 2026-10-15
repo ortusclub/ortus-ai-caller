@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { currentUserEmail } from "@/lib/auth";
+import { resolveUserEmail } from "@/lib/auth";
 import { recordingRedirect } from "@/lib/vapi";
 
-// Signed-in users only (the sheet's proxy link is public). Vapi recordings need an
-// authenticated request; this swaps it for a short-lived signed URL and redirects.
+// Allowed viewers only — a signed-in user OR the desktop app's service token
+// (resolveUserEmail accepts both). Vapi recordings need an authenticated request;
+// this swaps it for a short-lived signed URL and redirects.
 export async function GET(req: Request, ctx: RouteContext<"/api/recording/[callId]">) {
-  if (!(await currentUserEmail())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!(await resolveUserEmail(req))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { callId } = await ctx.params;
   const type = new URL(req.url).searchParams.get("type") ?? "mono";
   try {

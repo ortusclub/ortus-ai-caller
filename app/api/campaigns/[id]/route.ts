@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { currentViewer, resolveViewer, ownsCampaign } from "@/lib/auth";
+import { resolveViewer, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
 import { cachedDailySpend, dailySpend, DAILY_BUDGET_USD } from "@/lib/engine";
 import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
@@ -52,7 +52,10 @@ const REQUIRED: (keyof Editable)[] = [
 /** Edit a campaign's details. Leads and call results are untouched; calls already made
  *  keep whatever Alex was told at the time. */
 export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]">) {
-  const viewer = await currentViewer();
+  // Accept the desktop app's service token too (same model as POST/create and the
+  // start/stop action routes), so an operator can edit a campaign's details from
+  // the app — gated by the same allow-listed operator email as those routes.
+  const viewer = await resolveViewer(req);
   if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
   const existing = await getCampaign(id);
