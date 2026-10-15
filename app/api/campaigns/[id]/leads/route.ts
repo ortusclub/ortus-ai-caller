@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentViewer, ownsCampaign } from "@/lib/auth";
+import { resolveViewer, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
 import { cleanLeads, capLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
 
@@ -10,7 +10,7 @@ export const maxDuration = 60;
  * started, the list is locked so call results and history stay intact.
  */
 export async function PUT(req: Request, ctx: RouteContext<"/api/campaigns/[id]/leads">) {
-  const viewer = await currentViewer();
+  const viewer = await resolveViewer(req);
   if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
   const c = await getCampaign(id);
