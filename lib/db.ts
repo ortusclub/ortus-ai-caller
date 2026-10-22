@@ -7,7 +7,14 @@ if (!process.env.DATABASE_URL) {
 // Cloud SQL (Postgres) over a local, no-TLS connection — either the cloud-sql-proxy
 // on 127.0.0.1 (GKE) or Cloud Run's Cloud SQL unix socket. `postgres` gives the same
 // sql`…` tagged-template API; results are array-like so rows[0]/.map/for-of keep working.
-const _dbBase = { ssl: false as const, max: 10, idle_timeout: 30 };
+// DigitalOcean managed Postgres (2026-10-21, after the GCP project was suspended)
+// only accepts TLS: set DATABASE_SSL=require there. "require" encrypts without
+// verifying DO's private CA. Unset keeps the Cloud SQL behaviour above.
+const _dbBase = {
+  ssl: process.env.DATABASE_SSL === "require" ? ("require" as const) : (false as const),
+  max: 10,
+  idle_timeout: 30,
+};
 // Cloud Run passes the socket as "postgres://user:pass@/db?host=/cloudsql/CONN". The
 // empty host makes new URL() (which postgres uses to parse a URL) throw ERR_INVALID_URL,
 // so detect that shape and pass connection OPTIONS instead. A normal host:port URL

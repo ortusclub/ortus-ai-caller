@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveUserEmail, resolveViewer, scopeEmail } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { cleanLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
+import { cleanLeads, capLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
 import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
 
 export const maxDuration = 60;
@@ -66,8 +66,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "The CSV has no valid leads" }, { status: 400 });
   if (body.leads.length > MAX_LEADS) return NextResponse.json({ error: `Max ${MAX_LEADS} leads per campaign` }, { status: 400 });
 
-  // Re-validate phones server-side and drop duplicates.
-  const leads = cleanLeads(body.leads);
+  // Re-validate phones server-side and drop duplicates, then cap to the per-campaign limit.
+  const { leads, capped, cap } = capLeads(cleanLeads(body.leads));
   if (!leads.length) return NextResponse.json({ error: "No valid phone numbers in the CSV" }, { status: 400 });
 
   const t = (s: string) => String(s ?? "").trim();
@@ -81,5 +81,5 @@ export async function POST(req: Request) {
 
   await insertLeadsQuery(campaign.id, leads);
 
-  return NextResponse.json({ id: campaign.id, leads: leads.length });
+  return NextResponse.json({ id: campaign.id, leads: leads.length, capped, cap });
 }

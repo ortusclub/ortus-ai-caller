@@ -12,7 +12,19 @@ export type IncomingLead = {
 
 export type CleanLead = { firstName: string; phone: string; email: string; recordId: string; emailVerification: string };
 
+// Hard payload ceiling (rejects absurd uploads). The real per-campaign limit is LEAD_CAP.
 export const MAX_LEADS = 5000;
+
+// Per-campaign lead cap. Uploads over this are TRUNCATED to the first LEAD_CAP valid
+// leads (not rejected), matching the desktop app's buildLeadsFromSheet. Keep this in
+// sync with the app's DIALER_LEAD_CAP and the CSV uploader's CAP in csv-upload.tsx.
+export const LEAD_CAP = Number(process.env.DIALER_LEAD_CAP) || 250;
+
+/** Cap a cleaned lead list to LEAD_CAP, reporting whether it was truncated. */
+export function capLeads(leads: CleanLead[]): { leads: CleanLead[]; capped: boolean; cap: number } {
+  const capped = leads.length > LEAD_CAP;
+  return { leads: capped ? leads.slice(0, LEAD_CAP) : leads, capped, cap: LEAD_CAP };
+}
 
 /** Server-side re-validation of uploaded leads: valid E.164 phones only, duplicates dropped. */
 export function cleanLeads(input: IncomingLead[]): CleanLead[] {
