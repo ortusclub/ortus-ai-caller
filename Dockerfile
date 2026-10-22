@@ -39,6 +39,9 @@ RUN groupadd -g 1001 nodejs && useradd -u 1001 -g nodejs -m nextjs
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# Every-minute /api/cron trigger (CRON_LOOP=1), see scripts/cron-loop.mjs.
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/cron-loop.mjs ./cron-loop.mjs
 USER nextjs
 EXPOSE 3000
-CMD ["node", "server.js"]
+# The loop exits at once unless CRON_LOOP=1; exec keeps the server as PID 1.
+CMD ["sh", "-c", "node cron-loop.mjs & exec node server.js"]
