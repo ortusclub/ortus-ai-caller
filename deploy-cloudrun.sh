@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# RETIRED 2026-10-22: the GCP project was suspended; the caller runs on DigitalOcean now.
+# Kept for history only. Deploy with ./deploy.sh.
+echo "✗ $(basename "$0") is retired (GCP project suspended). Use ./deploy.sh (DigitalOcean)." >&2; exit 1
 # Deploy the AI Caller to Cloud Run in us-east4 (close to Vapi/Twilio — fixes the
 # Singapore latency), wired to the US Cloud SQL instance ai-caller-us.
 #
