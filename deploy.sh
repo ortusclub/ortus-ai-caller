@@ -1,53 +1,87 @@
 #!/usr/bin/env bash
-# Build + push the AI Caller image and roll it out on GKE.
+# ─────────────────────────────────────────────────────────────────────────────
+# Deploy the AI Caller — DigitalOcean App Platform app `ai-caller`
+# (https://caller.ortusclub.com, region nyc — next to Vapi, which is US-hosted).
 #
-# One-time prereqs on this machine:
-#   gcloud auth login && gcloud config set project salesnav-scraper-prod
-#   gcloud container clusters get-credentials salesnav-cluster \
-#     --region asia-southeast1 --project salesnav-scraper-prod
-#   gcloud auth configure-docker asia-southeast1-docker.pkg.dev
-#   # reserve the static IP the ingress uses (once):
-#   gcloud compute addresses create ai-caller-ip --global --project salesnav-scraper-prod
-#   # create the runtime secret (once, and whenever a secret changes):
-#   vercel env pull .env.production.local --environment=production --yes
-#   ./k8s/make-secret.sh .env.production.local
+# Moved here 2026-10-22 after the GCP project (GKE, then Cloud Run) was
+# suspended. The old GKE/Cloud Run files (k8s/, deploy-cloudrun.sh,
+# setup-scheduler.sh) are kept for history only and no longer work.
 #
-# Usage:
-#   ./deploy.sh            # tag = v<date>-<time>
-#   ./deploy.sh v3         # explicit tag
+# Guards:
+#   • deploys only from `main`, clean, and equal to origin/main (GitHub = live)
+#   • builds from `git archive HEAD` (committed code only), linux/amd64
+#   • refuses a token from the wrong DigitalOcean team
+# Env vars + secrets live on the App Platform app (encrypted). A deploy only
+# swaps the image tag; it never touches them. Change a secret in the DO
+# dashboard (Apps → ai-caller → Settings) or with `doctl apps update --spec`.
+#
+# Prereqs (one-time): brew install doctl · Docker Desktop running ·
+#   export DIGITALOCEAN_ACCESS_TOKEN=dop_v1_…   (token from the "Ortus Web Apps" team)
+#
+# Usage:  ./deploy.sh            # guard, build, deploy
+#         ./deploy.sh --dry-run  # run the guards + print what would happen
+# ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
-
-PROJECT="salesnav-scraper-prod"
-REGION="asia-southeast1"
-REPO="salesnav-images"
-IMAGE_NAME="ai-caller"
-NS="ai-caller"
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE"
 
-TAG="${1:-v$(date +%Y%m%d-%H%M)}"
-IMAGE="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/${IMAGE_NAME}:${TAG}"
+APP_NAME="ai-caller"
+IMAGE="registry.digitalocean.com/ortus-apps/ai-caller"
+URL="https://caller.ortusclub.com"
+EXPECTED_TEAM="Ortus Web Apps"
+DRY_RUN="${1:-}"
+die() { echo "✗ $*" >&2; exit 1; }
 
-die() { echo "✋ $*" >&2; exit 1; }
+# ── Guards: what we ship is exactly what's on GitHub main ────────────────────
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+[ "$BRANCH" = "main" ] || die "you are on '$BRANCH' — the caller deploys only from 'main'. Merge your branch first."
+git diff --quiet && git diff --cached --quiet || { git status -s; die "uncommitted changes — commit them so the deployed image matches git."; }
+git fetch -q origin main 2>/dev/null || true
+[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main 2>/dev/null)" ] \
+  || die "local main ($(git rev-parse --short HEAD)) != origin/main — pull/push so GitHub matches what you deploy."
+SHA="$(git rev-parse --short HEAD)"
+TAG="git-${SHA}"
 
-# The pods can't start without their config — fail early with a clear message.
-kubectl get secret ai-caller-secrets -n "$NS" >/dev/null 2>&1 \
-  || die "secret ai-caller-secrets missing in namespace $NS — run ./k8s/make-secret.sh first."
+# ── DigitalOcean preflight ───────────────────────────────────────────────────
+command -v doctl >/dev/null || die "doctl not installed (brew install doctl)."
+command -v docker >/dev/null || die "docker not installed / not running."
+[ -n "${DIGITALOCEAN_ACCESS_TOKEN:-}" ] || die "export DIGITALOCEAN_ACCESS_TOKEN=… (a token from the '${EXPECTED_TEAM}' team) and retry."
+TEAM="$(curl -s -H "Authorization: Bearer ${DIGITALOCEAN_ACCESS_TOKEN}" https://api.digitalocean.com/v2/account \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["account"].get("team",{}).get("name",""))' 2>/dev/null)"
+# The scraper engine lives in a different team on purpose (risk isolation).
+[ "$TEAM" = "$EXPECTED_TEAM" ] || die "this token belongs to team '${TEAM:-?}', not '${EXPECTED_TEAM}'."
+ID="$(doctl apps list 2>/dev/null | awk -v n="$APP_NAME" '$2==n {print $1}' | head -1)"
+[ -n "$ID" ] || die "app '${APP_NAME}' not found in this team."
+CUR="$(doctl apps spec get "$ID" 2>/dev/null | awk '/repository: ai-caller/{getline; print $2; exit}')"
 
-echo "▸ Building $IMAGE (linux/amd64)…"
-docker buildx build --platform linux/amd64 -t "$IMAGE" --push .
+echo "▶ deploy ${APP_NAME}: ${CUR:-?} → ${TAG}  ($(git log --oneline -1))"
+if [ "$DRY_RUN" = "--dry-run" ]; then
+  echo "DRY RUN — would build ${IMAGE}:${TAG} from git archive HEAD and roll app ${ID}."
+  exit 0
+fi
+doctl registry login >/dev/null 2>&1 || die "doctl registry login failed."
 
-echo "▸ Applying manifests…"
-kubectl apply -f k8s/00-namespace.yaml
-kubectl apply -f k8s/10-backendconfig.yaml
-kubectl apply -f k8s/21-service.yaml
-kubectl apply -f k8s/20-deployment.yaml
-kubectl apply -f k8s/22-ingress.yaml
-kubectl apply -f k8s/30-cronjob.yaml
+# ── Build (committed code only) ──────────────────────────────────────────────
+CTX="$(mktemp -d)"; git archive HEAD | tar -x -C "$CTX"
+echo "▶ building ${IMAGE}:${TAG} for linux/amd64…"
+DOCKER_BUILDKIT=1 docker buildx build --platform linux/amd64 --label "git-sha=${SHA}" \
+  -t "${IMAGE}:${TAG}" --push "$CTX" || { rm -rf "$CTX"; die "image build failed."; }
+rm -rf "$CTX"
 
-echo "Rolling to ${TAG}..."
-kubectl -n "$NS" set image deployment/ai-caller ai-caller="$IMAGE"
-kubectl -n "$NS" rollout status deployment/ai-caller --timeout=180s
+# ── Swap the image tag on the app (env + secrets round-trip untouched) ───────
+SPEC="$(mktemp)"; trap 'rm -f "$SPEC"' EXIT
+doctl apps spec get "$ID" > "$SPEC" || die "couldn't read the app spec."
+python3 - "$SPEC" "$TAG" <<'PY'
+import re, sys
+path, tag = sys.argv[1], sys.argv[2]
+s = open(path).read()
+s, n = re.subn(r'(repository: ai-caller\n(\s+)tag: )\S+', r'\g<1>' + tag, s)
+if n != 1:
+    sys.exit("✗ expected exactly one ai-caller image in the spec, found %d" % n)
+open(path, "w").write(s)
+PY
+echo "▶ deploying ${TAG}…"
+doctl apps update "$ID" --spec "$SPEC" --wait >/dev/null || die "deployment failed — check: doctl apps logs ${ID} web --type deploy"
 
-echo "✓ Deployed $IMAGE"
-echo "  Ingress IP:  $(kubectl -n "$NS" get ingress ai-caller -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || echo 'pending')"
-echo "  Cert status: $(kubectl -n "$NS" get managedcertificate ai-caller-cert -o jsonpath='{.status.certificateStatus}' 2>/dev/null || echo 'pending')"
+code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' "${URL}/api/health")"
+[ "$code" = 200 ] || die "deployed ${TAG}, but ${URL}/api/health answered ${code}. Check: doctl apps logs ${ID} web --type run"
+echo "✅ deployed ${TAG} → ${URL}"

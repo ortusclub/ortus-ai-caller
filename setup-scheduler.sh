@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# RETIRED 2026-10-22: the GCP project was suspended; the caller runs on DigitalOcean now.
+# Kept for history only. Deploy with ./deploy.sh.
+echo "✗ $(basename "$0") is retired (GCP project suspended). Use ./deploy.sh (DigitalOcean)." >&2; exit 1
 # Create/replace the every-minute Cloud Scheduler job that drives /api/cron on the
 # Cloud Run service (replaces the k8s CronJob). Reads CRON_SECRET from .env.gke.local
 # at runtime — no secret stored in this script. Run from the repo root.

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# RETIRED 2026-10-22: the GCP project was suspended; the caller runs on DigitalOcean now.
+# Kept for history only. Deploy with ./deploy.sh.
+echo "✗ $(basename "$0") is retired (GCP project suspended). Use ./deploy.sh (DigitalOcean)." >&2; exit 1
 # Create/replace the `ai-caller-secrets` k8s Secret from a Vercel env dump.
 # Secret VALUES never live in git — you pull them fresh each time.
 #
