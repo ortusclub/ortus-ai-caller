@@ -17,6 +17,19 @@ async function vapiFetch(path: string, init: RequestInit = {}) {
   return text ? JSON.parse(text) : null;
 }
 
+// The number every AI call is placed FROM (VAPI_PHONE_NUMBER_ID). There's only
+// one, so operators can't choose it; the dialer screen shows it. Cached 10 min.
+let callingNumberCache: { value: string; at: number } | null = null;
+export async function callingNumber(): Promise<string> {
+  const id = process.env.VAPI_PHONE_NUMBER_ID;
+  if (!id) return "";
+  if (callingNumberCache && Date.now() - callingNumberCache.at < 600_000) return callingNumberCache.value;
+  const p = await vapiFetch(`/phone-number/${encodeURIComponent(id)}`);
+  const value = String((p && (p.number || p.sipUri)) || "");
+  callingNumberCache = { value, at: Date.now() };
+  return value;
+}
+
 export type VapiAssistant = { id: string; name: string };
 
 export async function listAssistants(): Promise<VapiAssistant[]> {
