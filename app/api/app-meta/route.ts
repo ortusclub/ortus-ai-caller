@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { resolveViewer } from "@/lib/auth";
-import { listAssistants } from "@/lib/vapi";
+import { listAssistants, callingNumber } from "@/lib/vapi";
 import { listSmsNumbers, fromNumber, twilioConfigured, ALLOWED_SMS_NUMBERS, ukOnlyNumber } from "@/lib/twilio";
 
 // Metadata for the Ortus Outreach desktop app's "Automated Dialer" form:
@@ -13,9 +13,10 @@ export async function GET(req: Request) {
   if (!(await resolveViewer(req))) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const [assistants, liveNumbers] = await Promise.all([
+  const [assistants, liveNumbers, callFrom] = await Promise.all([
     listAssistants().catch(() => []),
     twilioConfigured() ? listSmsNumbers().catch(() => []) : Promise.resolve([]),
+    callingNumber().catch(() => ""),
   ]);
   // Live Twilio can be slow or throttled (then listSmsNumbers is empty); fall back to the
   // same configured set the web app's picker offers, so the app always lists the senders.
@@ -27,5 +28,7 @@ export async function GET(req: Request) {
     assistants: (webApp.length ? webApp : assistants).map((a) => ({ id: a.id, name: a.name })),
     numbers,
     defaultFrom: fromNumber(),
+    // The single number AI calls are placed from (VM/SMS uses the chosen sender).
+    callFrom,
   });
 }
