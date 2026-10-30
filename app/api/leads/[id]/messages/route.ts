@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUserEmail, currentViewer, isAdmin, ownsCampaign, type Viewer } from "@/lib/auth";
+import { ownsCampaign, resolveViewer, type Viewer } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { noteSmsSent, smsCapacity } from "@/lib/sms-stats";
 import { smsBlockedCountry } from "@/lib/phone";
@@ -44,8 +44,8 @@ function cantText(lead: Lead): string | null {
 }
 
 /** The whole conversation with this lead, oldest first. */
-export async function GET(_req: Request, ctx: RouteContext<"/api/leads/[id]/messages">) {
-  const viewer = await currentViewer();
+export async function GET(req: Request, ctx: RouteContext<"/api/leads/[id]/messages">) {
+  const viewer = await resolveViewer(req);
   if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
   const lead = await loadLead(id, viewer);
@@ -59,10 +59,11 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/leads/[id]/mess
 
 /** Send a reply by hand. Anyone signed in can; we record who. */
 export async function POST(req: Request, ctx: RouteContext<"/api/leads/[id]/messages">) {
-  const email = await currentUserEmail();
-  if (!email) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const viewer = await resolveViewer(req);
+  if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const email = viewer.email;
   const { id } = await ctx.params;
-  const lead = await loadLead(id, { email, admin: isAdmin(email) });
+  const lead = await loadLead(id, viewer);
   if (!lead) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const body = String(((await req.json().catch(() => ({}))) as { body?: string }).body ?? "").trim();
@@ -101,7 +102,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/leads/[id]/mess
 
 /** Mark the conversation done, or put it back in the inbox. */
 export async function PATCH(req: Request, ctx: RouteContext<"/api/leads/[id]/messages">) {
-  const viewer = await currentViewer();
+  const viewer = await resolveViewer(req);
   if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { id } = await ctx.params;
   if (!(await loadLead(id, viewer))) return NextResponse.json({ error: "not found" }, { status: 404 });
