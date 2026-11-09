@@ -35,6 +35,7 @@ type Editable = {
   eventCity: string;
   eventDate: string;
   eventTime: string;
+  eventTimezone?: string;
   eventFormat: string;
   gdName: string;
   gdPronouns: string;
@@ -45,7 +46,7 @@ type Editable = {
 };
 
 const REQUIRED: (keyof Editable)[] = [
-  "name", "eventName", "eventVenue", "eventCity", "eventDate", "eventTime", "eventFormat", "gdName",
+  "name", "eventName", "eventDate", "eventTime", "eventFormat", "gdName",
   "gdPronouns", "targetAudience", "expectedGuests", "eventContext",
 ];
 
@@ -77,6 +78,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]
     update campaigns set
       name = ${t(body.name)}, event_name = ${t(body.eventName)}, event_venue = ${t(body.eventVenue)},
       event_city = ${t(body.eventCity)}, event_date = ${body.eventDate}, event_time = ${body.eventTime},
+      event_timezone = ${t(body.eventTimezone ?? "")},
       event_format = ${t(body.eventFormat)}, gd_name = ${t(body.gdName)},
       gd_pronouns = ${body.gdPronouns},
       target_audience = ${t(body.targetAudience)}, expected_guests = ${normalizeGuestRange(t(body.expectedGuests))},

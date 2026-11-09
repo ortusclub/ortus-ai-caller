@@ -66,6 +66,7 @@ CREATE TABLE public.campaigns (
     dispatch_lock timestamp with time zone,
     gd_pronouns text DEFAULT 'They/Them'::text NOT NULL,
     event_time text DEFAULT ''::text NOT NULL,
+    event_timezone text DEFAULT ''::text NOT NULL,
     expected_guests text DEFAULT ''::text NOT NULL,
     client_name text DEFAULT ''::text NOT NULL,
     call_mode text DEFAULT 'ai'::text NOT NULL,

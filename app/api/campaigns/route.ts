@@ -29,6 +29,7 @@ type Body = {
   eventCity: string;
   eventDate: string;
   eventTime: string;
+  eventTimezone?: string;
   eventFormat: string;
   gdName: string;
   gdPronouns: string;
@@ -40,7 +41,7 @@ type Body = {
 };
 
 const required: (keyof Body)[] = [
-  "name", "eventName", "eventVenue", "eventCity", "eventDate", "eventTime", "eventFormat", "gdName", "gdPronouns",
+  "name", "eventName", "eventDate", "eventTime", "eventFormat", "gdName", "gdPronouns",
   "targetAudience", "expectedGuests", "eventContext",
 ];
 
@@ -72,9 +73,9 @@ export async function POST(req: Request) {
 
   const t = (s: string) => String(s ?? "").trim();
   const [campaign] = await sql`
-    insert into campaigns (name, event_name, event_venue, event_city, event_date, event_time, event_format, gd_name, gd_email,
+    insert into campaigns (name, event_name, event_venue, event_city, event_date, event_time, event_timezone, event_format, gd_name, gd_email,
                            gd_pronouns, target_audience, expected_guests, client_name, event_context, created_by)
-    values (${t(body.name)}, ${t(body.eventName)}, ${t(body.eventVenue)}, ${t(body.eventCity)}, ${body.eventDate}, ${body.eventTime},
+    values (${t(body.name)}, ${t(body.eventName)}, ${t(body.eventVenue)}, ${t(body.eventCity)}, ${body.eventDate}, ${body.eventTime}, ${t(body.eventTimezone ?? "")},
             ${t(body.eventFormat)}, ${t(body.gdName)}, ${email.toLowerCase()}, ${body.gdPronouns}, ${t(body.targetAudience)}, ${normalizeGuestRange(t(body.expectedGuests))}, ${t(body.clientName)},
             ${t(body.eventContext)}, ${email})
     returning id`;

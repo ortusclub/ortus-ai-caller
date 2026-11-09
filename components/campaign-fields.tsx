@@ -33,6 +33,7 @@ export type CampaignValues = {
   eventCity: string;
   eventDate: string;
   eventTime: string;
+  eventTimezone: string;
   eventFormat: string;
   gdName: string;
   gdEmail: string;
@@ -51,6 +52,7 @@ export function emptyCampaign(gdName = "", gdEmail = ""): CampaignValues {
     eventCity: "",
     eventDate: "",
     eventTime: "",
+    eventTimezone: "",
     eventFormat: "",
     gdName,
     gdEmail,
@@ -70,6 +72,7 @@ export function campaignToValues(c: Campaign): CampaignValues {
     eventCity: c.event_city,
     eventDate: c.event_date,
     eventTime: c.event_time,
+    eventTimezone: c.event_timezone ?? "",
     eventFormat: c.event_format,
     gdName: c.gd_name,
     gdEmail: c.gd_email,
@@ -81,11 +84,13 @@ export function campaignToValues(c: Campaign): CampaignValues {
   };
 }
 
-/** Co-host is the only optional field. */
+/** Optional: co-host, venue, city and timezone. */
+const OPTIONAL = new Set(["clientName", "gdEmail", "eventVenue", "eventCity", "eventTimezone"]);
+
 export function isComplete(f: CampaignValues): boolean {
   // clientName is optional; gdEmail isn't typed at all any more (the server fills it in
   // from the signed-in account), so an older campaign without one can still be saved.
-  return Object.entries(f).every(([k, v]) => k === "clientName" || k === "gdEmail" || String(v).trim());
+  return Object.entries(f).every(([k, v]) => OPTIONAL.has(k) || String(v).trim());
 }
 
 /** The assistant list from Vapi (already filtered to the "Web App" ones). */
@@ -148,10 +153,10 @@ export default function CampaignFields({
           <Field label="Event Name" hint="Exactly as Alex should say it on the call">
             <input className={input} value={f.eventName} onChange={set("eventName")} required />
           </Field>
-          <Field label="Event Location (Venue + City)">
+          <Field label="Event Location (Venue + City)" optional hint="Leave blank for a virtual event">
             <div className="grid grid-cols-2 gap-4">
-              <input className={input} placeholder="Venue" value={f.eventVenue} onChange={set("eventVenue")} required />
-              <input className={input} placeholder="City" value={f.eventCity} onChange={set("eventCity")} required />
+              <input className={input} placeholder="Venue" value={f.eventVenue} onChange={set("eventVenue")} />
+              <input className={input} placeholder="City" value={f.eventCity} onChange={set("eventCity")} />
             </div>
           </Field>
           <Field label="Event Date">
@@ -159,6 +164,9 @@ export default function CampaignFields({
           </Field>
           <Field label="Event Time" hint="Local time at the event, e.g. 6:00 PM">
             <input type="time" className={input} value={f.eventTime} onChange={set("eventTime")} required />
+          </Field>
+          <Field label="Event Timezone" optional hint="e.g. CET, Eastern Time, GMT+1">
+            <input className={input} value={f.eventTimezone} onChange={set("eventTimezone")} placeholder="e.g. CET" />
           </Field>
           <Field label="Event Format">
             <input

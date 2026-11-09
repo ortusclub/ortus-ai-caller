@@ -130,7 +130,7 @@ export default function CampaignTable({ rows }: { rows: CampaignRow[] }) {
                 <td>
                   <div>{r.event_name}</div>
                   <div className="text-[0.72rem] text-gray">
-                    {r.event_city} · {spokenDate(r.event_date)}
+                    {r.event_city ? `${r.event_city} · ` : ""}{spokenDate(r.event_date)}
                   </div>
                 </td>
                 <td>{r.gd_name}</td>

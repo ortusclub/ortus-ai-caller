@@ -94,6 +94,7 @@ function variablesFor(c: Campaign, lead: Lead): Record<string, string> {
     event_area: c.event_city,
     event_venue: c.event_venue,
     event_time: c.event_time ? spokenTime(c.event_time) : "",
+    event_timezone: c.event_timezone ?? "",
     event_format: c.event_format,
     event_context: c.event_context,
     target_audience: c.target_audience,
