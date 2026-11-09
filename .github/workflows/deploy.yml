@@ -1,0 +1,79 @@
+# Deploy the AI Caller to DigitalOcean App Platform (app `ai-caller`) from GitHub,
+# so nobody needs Docker or doctl locally. Does the same thing as ./deploy.sh:
+# build the image, push it to the DO registry as git-<sha>, swap the tag on the app.
+#
+# Run it: GitHub → Actions → "Deploy to DigitalOcean" → Run workflow (branch: main).
+# Requires the repo secret DIGITALOCEAN_ACCESS_TOKEN (token from the "Ortus Web Apps" team).
+# To deploy automatically on every merge to main, add under `on:`:
+#   push:
+#     branches: [main]
+# Database migrations (db/schema.sql) are NOT run by this — apply them first.
+name: Deploy to DigitalOcean
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-ai-caller
+  cancel-in-progress: false
+
+env:
+  APP_NAME: ai-caller
+  IMAGE: registry.digitalocean.com/ortus-apps/ai-caller
+  URL: https://caller.ortusclub.com
+  EXPECTED_TEAM: Ortus Web Apps
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Only deploy main
+        if: github.ref != 'refs/heads/main'
+        run: echo "::error::The caller deploys only from main (this run is on ${{ github.ref_name }})." && exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - name: Check the token is from the right team
+        env:
+          DO_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+        run: |
+          team="$(curl -s -H "Authorization: Bearer ${DO_TOKEN}" https://api.digitalocean.com/v2/account \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["account"].get("team",{}).get("name",""))')"
+          [ "$team" = "$EXPECTED_TEAM" ] || { echo "::error::token belongs to team '${team:-?}', not '$EXPECTED_TEAM'"; exit 1; }
+
+      - name: Log in to the DigitalOcean registry
+        run: doctl registry login --expiry-seconds 1800
+
+      - name: Build and push the image
+        run: |
+          SHA="$(git rev-parse --short HEAD)"
+          echo "TAG=git-${SHA}" >> "$GITHUB_ENV"
+          docker buildx build --platform linux/amd64 --label "git-sha=${SHA}" \
+            -t "${IMAGE}:git-${SHA}" --push .
+
+      - name: Point the app at the new image
+        run: |
+          ID="$(doctl apps list | awk -v n="$APP_NAME" '$2==n {print $1}' | head -1)"
+          [ -n "$ID" ] || { echo "::error::app '$APP_NAME' not found in this team"; exit 1; }
+          doctl apps spec get "$ID" > spec.yaml
+          python3 - spec.yaml "$TAG" <<'PY'
+          import re, sys
+          path, tag = sys.argv[1], sys.argv[2]
+          s = open(path).read()
+          s, n = re.subn(r'(repository: ai-caller\n(\s+)tag: )\S+', r'\g<1>' + tag, s)
+          if n != 1:
+              sys.exit("expected exactly one ai-caller image in the spec, found %d" % n)
+          open(path, "w").write(s)
+          PY
+          doctl apps update "$ID" --spec spec.yaml --wait
+
+      - name: Health check
+        run: |
+          code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' "${URL}/api/health")"
+          [ "$code" = 200 ] || { echo "::error::deployed $TAG but ${URL}/api/health answered $code"; exit 1; }
+          echo "Deployed $TAG → $URL"
