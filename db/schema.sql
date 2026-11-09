@@ -118,3 +118,6 @@ create index if not exists sms_lead_idx on sms_messages (lead_id, created_at);
 -- 2026-09-30: replies inbox. A thread is "closed" once someone marks it done; a new
 -- inbound message after that timestamp reopens it.
 alter table leads add column if not exists reply_closed_at timestamptz;
+
+-- 2026-11-09: optional timezone of the event (e.g. for virtual events); venue/city may now be ''
+alter table campaigns add column if not exists event_timezone text not null default '';

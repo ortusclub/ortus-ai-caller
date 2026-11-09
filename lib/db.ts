@@ -40,6 +40,7 @@ export type Campaign = {
   event_city: string;
   event_date: string; // yyyy-mm-dd
   event_time: string; // HH:MM (24h), may be '' on older campaigns
+  event_timezone: string; // optional, e.g. 'CET' or 'Eastern Time'; may be ''
   event_format: string;
   gd_name: string;
   gd_email: string;

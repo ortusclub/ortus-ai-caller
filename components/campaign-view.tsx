@@ -251,7 +251,10 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
             <dt className="label">When · Where</dt>
             <dd className="mt-1">
               {spokenDate(c.event_date)}
-              {c.event_time && `, ${spokenTime(c.event_time)}`} <span className="text-gray">· {c.event_venue}, {c.event_city}</span>
+              {c.event_time && `, ${spokenTime(c.event_time)}`}{c.event_time && c.event_timezone && ` ${c.event_timezone}`}
+              {[c.event_venue, c.event_city].filter(Boolean).length > 0 && (
+                <span className="text-gray"> · {[c.event_venue, c.event_city].filter(Boolean).join(", ")}</span>
+              )}
             </dd>
           </div>
           <div>
