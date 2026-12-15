@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { resolveUserEmail, resolveViewer, scopeEmail } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { cleanLeads, capLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
-import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
+import { cleanPronouns, normalizeGuestRange } from "@/lib/options";
 
 export const maxDuration = 60;
 
@@ -32,7 +32,7 @@ type Body = {
   eventTimezone?: string;
   eventFormat: string;
   gdName: string;
-  gdPronouns: string;
+  gdPronouns?: string;
   targetAudience: string;
   expectedGuests: string;
   clientName: string;
@@ -41,7 +41,7 @@ type Body = {
 };
 
 const required: (keyof Body)[] = [
-  "name", "eventName", "eventDate", "eventTime", "eventFormat", "gdName", "gdPronouns",
+  "name", "eventName", "eventDate", "eventTime", "eventFormat", "gdName",
   "targetAudience", "expectedGuests", "eventContext",
 ];
 
@@ -61,8 +61,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Event date must be yyyy-mm-dd" }, { status: 400 });
   if (!/^\d{2}:\d{2}$/.test(body.eventTime))
     return NextResponse.json({ error: "Event time must be HH:MM" }, { status: 400 });
-  if (!PRONOUNS.includes(body.gdPronouns))
-    return NextResponse.json({ error: "GD pronouns must be He/Him, She/Her or They/Them" }, { status: 400 });
+  // Optional: the script uses the GD's name. Blank is stored as "" (not given); a value must be one of the three.
+  const gdPronouns = cleanPronouns(body.gdPronouns);
+  if (gdPronouns === null)
+    return NextResponse.json({ error: "GD pronouns, when given, must be He/Him, She/Her or They/Them" }, { status: 400 });
   if (!Array.isArray(body.leads) || body.leads.length === 0)
     return NextResponse.json({ error: "The CSV has no valid leads" }, { status: 400 });
   if (body.leads.length > MAX_LEADS) return NextResponse.json({ error: `Max ${MAX_LEADS} leads per campaign` }, { status: 400 });
@@ -76,7 +78,7 @@ export async function POST(req: Request) {
     insert into campaigns (name, event_name, event_venue, event_city, event_date, event_time, event_timezone, event_format, gd_name, gd_email,
                            gd_pronouns, target_audience, expected_guests, client_name, event_context, created_by)
     values (${t(body.name)}, ${t(body.eventName)}, ${t(body.eventVenue)}, ${t(body.eventCity)}, ${body.eventDate}, ${body.eventTime}, ${t(body.eventTimezone ?? "")},
-            ${t(body.eventFormat)}, ${t(body.gdName)}, ${email.toLowerCase()}, ${body.gdPronouns}, ${t(body.targetAudience)}, ${normalizeGuestRange(t(body.expectedGuests))}, ${t(body.clientName)},
+            ${t(body.eventFormat)}, ${t(body.gdName)}, ${email.toLowerCase()}, ${gdPronouns}, ${t(body.targetAudience)}, ${normalizeGuestRange(t(body.expectedGuests))}, ${t(body.clientName)},
             ${t(body.eventContext)}, ${email})
     returning id`;
 

@@ -260,7 +260,11 @@ export default function CampaignView({ id, defaultSmsTemplate }: { id: string; d
           <div>
             <dt className="label">GD</dt>
             <dd className="mt-1">
-              {c.gd_name} <span className="text-gray">({c.gd_pronouns}) · {c.gd_email}</span>
+              {c.gd_name}{" "}
+              <span className="text-gray">
+                {c.gd_pronouns ? `(${c.gd_pronouns}) · ` : ""}
+                {c.gd_email}
+              </span>
             </dd>
           </div>
           <div>
