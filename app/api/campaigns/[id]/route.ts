@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { resolveViewer, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
 import { cachedDailySpend, dailySpend, DAILY_BUDGET_USD } from "@/lib/engine";
-import { normalizeGuestRange, PRONOUNS } from "@/lib/options";
+import { cleanPronouns, normalizeGuestRange } from "@/lib/options";
 
 export async function GET(req: Request, ctx: RouteContext<"/api/campaigns/[id]">) {
   const viewer = await resolveViewer(req);
@@ -38,7 +38,7 @@ type Editable = {
   eventTimezone?: string;
   eventFormat: string;
   gdName: string;
-  gdPronouns: string;
+  gdPronouns?: string;
   targetAudience: string;
   expectedGuests: string;
   clientName: string;
@@ -47,7 +47,7 @@ type Editable = {
 
 const REQUIRED: (keyof Editable)[] = [
   "name", "eventName", "eventDate", "eventTime", "eventFormat", "gdName",
-  "gdPronouns", "targetAudience", "expectedGuests", "eventContext",
+  "targetAudience", "expectedGuests", "eventContext",
 ];
 
 /** Edit a campaign's details. Leads and call results are untouched; calls already made
@@ -70,8 +70,10 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]
     return NextResponse.json({ error: "Event date must be yyyy-mm-dd" }, { status: 400 });
   if (!/^\d{2}:\d{2}$/.test(body.eventTime))
     return NextResponse.json({ error: "Event time must be HH:MM" }, { status: 400 });
-  if (!PRONOUNS.includes(body.gdPronouns))
-    return NextResponse.json({ error: "GD pronouns must be He/Him, She/Her or They/Them" }, { status: 400 });
+  // Optional: the script uses the GD's name. Blank is stored as "" (not given); a value must be one of the three.
+  const gdPronouns = cleanPronouns(body.gdPronouns);
+  if (gdPronouns === null)
+    return NextResponse.json({ error: "GD pronouns, when given, must be He/Him, She/Her or They/Them" }, { status: 400 });
 
   const t = (v: string) => String(v ?? "").trim();
   await sql`
@@ -80,7 +82,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]
       event_city = ${t(body.eventCity)}, event_date = ${body.eventDate}, event_time = ${body.eventTime},
       event_timezone = ${t(body.eventTimezone ?? "")},
       event_format = ${t(body.eventFormat)}, gd_name = ${t(body.gdName)},
-      gd_pronouns = ${body.gdPronouns},
+      gd_pronouns = ${gdPronouns},
       target_audience = ${t(body.targetAudience)}, expected_guests = ${normalizeGuestRange(t(body.expectedGuests))},
       client_name = ${t(body.clientName)}, event_context = ${t(body.eventContext)}
     where id = ${id}`;

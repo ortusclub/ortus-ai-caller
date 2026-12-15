@@ -210,11 +210,9 @@ export default function CampaignFields({
               <span className="ml-auto text-[0.6rem] uppercase tracking-[0.16em] text-gray-faint">Locked</span>
             </div>
           </Field>
-          <Field label="GD Pronouns" hint="How Alex refers to the GD on the call">
-            <select className={input} value={f.gdPronouns} onChange={set("gdPronouns")} required>
-              <option value="" disabled>
-                Select…
-              </option>
+          <Field label="GD Pronouns (optional)" hint="Not needed: Alex refers to the GD by name on the call">
+            <select className={input} value={f.gdPronouns} onChange={set("gdPronouns")}>
+              <option value="">Not specified</option>
               {PRONOUNS.map((p) => (
                 <option key={p} value={p}>
                   {p}

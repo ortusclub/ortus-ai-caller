@@ -1,6 +1,16 @@
 // Choices shared by the new-campaign form and the API.
 export const PRONOUNS = ["He/Him", "She/Her", "They/Them"];
 
+/**
+ * GD pronouns are optional: the calling script refers to the GD by name and never reads them.
+ * Blank or missing -> "" (not given). One of PRONOUNS -> that value. Anything else -> null (reject).
+ */
+export function cleanPronouns(raw: unknown): string | null {
+  const value = String(raw ?? "").trim();
+  if (!value) return "";
+  return PRONOUNS.includes(value) ? value : null;
+}
+
 export const STATUS_FILTERS = ["all", "draft", "running", "paused", "completed", "stopped"] as const;
 
 /**
