@@ -3,6 +3,7 @@ import { resolveUserEmail, resolveViewer, scopeEmail } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { cleanLeads, capLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
 import { cleanPronouns, normalizeGuestRange } from "@/lib/options";
+import { draftLaunch, type DraftLaunchInput } from "@/lib/draft-launch";
 
 export const maxDuration = 60;
 
@@ -38,7 +39,7 @@ type Body = {
   clientName: string;
   eventContext: string;
   leads: IncomingLead[];
-};
+} & DraftLaunchInput;
 
 const required: (keyof Body)[] = [
   "name", "eventName", "eventDate", "eventTime", "eventFormat", "gdName",
@@ -65,6 +66,9 @@ export async function POST(req: Request) {
   const gdPronouns = cleanPronouns(body.gdPronouns);
   if (gdPronouns === null)
     return NextResponse.json({ error: "GD pronouns, when given, must be He/Him, She/Her or They/Them" }, { status: 400 });
+  // Optional start settings kept on the draft (calling timezone, text after an unanswered call, ...).
+  const launch = draftLaunch(body);
+  if ("error" in launch) return NextResponse.json({ error: launch.error }, { status: 400 });
   if (!Array.isArray(body.leads) || body.leads.length === 0)
     return NextResponse.json({ error: "The CSV has no valid leads" }, { status: 400 });
   if (body.leads.length > MAX_LEADS) return NextResponse.json({ error: `Max ${MAX_LEADS} leads per campaign` }, { status: 400 });
@@ -83,6 +87,17 @@ export async function POST(req: Request) {
     returning id`;
 
   await insertLeadsQuery(campaign.id, leads);
+  if (launch.set) {
+    const d = launch.set;
+    await sql`
+      update campaigns set
+        call_mode = coalesce(${d.callMode}::text, call_mode),
+        timezone = coalesce(${d.timezone}::text, timezone),
+        sms_enabled = coalesce(${d.smsEnabled}::boolean, sms_enabled),
+        sms_template = coalesce(${d.smsTemplate}::text, sms_template),
+        sms_from_number = coalesce(${d.smsFromNumber}::text, sms_from_number)
+      where id = ${campaign.id}`;
+  }
 
   return NextResponse.json({ id: campaign.id, leads: leads.length, capped, cap });
 }
