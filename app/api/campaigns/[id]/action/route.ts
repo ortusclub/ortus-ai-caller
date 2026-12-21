@@ -4,6 +4,8 @@ import { getCampaign, sql } from "@/lib/db";
 import { dispatch } from "@/lib/engine";
 import { RETRYABLE_STATUSES } from "@/lib/status";
 import { CALLING_WINDOW_LABEL, isValidTimezone, isWithinCallingWindow } from "@/lib/time";
+import { planInput } from "@/lib/call-plan";
+import { planColumnsReady, savePlan } from "@/lib/call-plan-store";
 
 export const maxDuration = 60;
 
@@ -17,6 +19,11 @@ type Body = {
   timezone?: string;
   smsEnabled?: boolean;
   smsTemplate?: string;
+  // The call plan (lib/call-plan.ts); left as stored when not given.
+  voicemailEnabled?: boolean;
+  triesBefore?: number;
+  triesAfter?: number;
+  gapMinutes?: number;
 };
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -43,6 +50,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
       const assistantName = body.assistantName || c.assistant_name;
       if (callMode === "ai" && (!assistantId || !assistantName))
         return bad("The calling assistant is not available in Vapi — check that \"Web App - Call\" still exists");
+      const plan = planInput(body);
+      if ("error" in plan) return bad(plan.error);
       const tz = body.timezone ?? "";
       if (!isValidTimezone(tz)) return bad("Pick a valid timezone");
       const closed = windowCheck(tz);
@@ -88,6 +97,12 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
                   sms_from_number = ${String(body.smsFromNumber ?? c.sms_from_number ?? "")},
                   calls_this_run = 0, started_at = now(), started_by = ${email}, dispatch_lock = null
                 where id = ${id}`;
+      if (plan.set) {
+        const why = await savePlan(id, plan.set);
+        if (why) console.error("[call-plan]", why);
+      }
+      if (await planColumnsReady())
+        await sql`update leads set next_try_at = null, followed_up_at = null where campaign_id = ${id} and status = 'Queued'`;
       after(() => dispatch(id));
       return NextResponse.json({ ok: true, queued });
     }

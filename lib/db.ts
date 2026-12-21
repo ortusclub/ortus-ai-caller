@@ -62,6 +62,11 @@ export type Campaign = {
   sms_enabled: boolean;
   sms_template: string;
   sms_from_number: string;
+  // The call plan (lib/call-plan.ts). Absent on a row read before the columns existed: planOf() gives the default.
+  voicemail_enabled?: boolean;
+  tries_before?: number;
+  tries_after?: number;
+  retry_gap_minutes?: number;
   calls_this_run: number;
   started_at: string | null;
   started_by: string | null;
