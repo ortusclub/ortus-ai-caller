@@ -28,6 +28,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
     assistantId?: string;
     smsEnabled?: boolean;
     smsTemplate?: string;
+    voicemailEnabled?: boolean;
   } | null;
   if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
 
@@ -41,7 +42,12 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
   try {
     const result = await testCall({
       // Use the number currently chosen on screen, not whatever was last saved.
-      campaign: { ...campaign, sms_from_number: body.smsFromNumber || campaign.sms_from_number },
+      campaign: {
+        ...campaign,
+        sms_from_number: body.smsFromNumber || campaign.sms_from_number,
+        // The voicemail choice on screen, when the page sends one.
+        ...(typeof body.voicemailEnabled === "boolean" ? { voicemail_enabled: body.voicemailEnabled } : {}),
+      },
       callMode,
       assistantId,
       firstName: String(body.firstName ?? "").trim(),

@@ -4,6 +4,8 @@ import { sql } from "@/lib/db";
 import { cleanLeads, capLeads, insertLeadsQuery, MAX_LEADS, type IncomingLead } from "@/lib/leads";
 import { cleanPronouns, normalizeGuestRange } from "@/lib/options";
 import { draftLaunch, type DraftLaunchInput } from "@/lib/draft-launch";
+import { planInput, type CallPlanInput } from "@/lib/call-plan";
+import { savePlan } from "@/lib/call-plan-store";
 
 export const maxDuration = 60;
 
@@ -69,6 +71,8 @@ export async function POST(req: Request) {
   // Optional start settings kept on the draft (calling timezone, text after an unanswered call, ...).
   const launch = draftLaunch(body);
   if ("error" in launch) return NextResponse.json({ error: launch.error }, { status: 400 });
+  const plan = planInput(body as CallPlanInput);
+  if ("error" in plan) return NextResponse.json({ error: plan.error }, { status: 400 });
   if (!Array.isArray(body.leads) || body.leads.length === 0)
     return NextResponse.json({ error: "The CSV has no valid leads" }, { status: 400 });
   if (body.leads.length > MAX_LEADS) return NextResponse.json({ error: `Max ${MAX_LEADS} leads per campaign` }, { status: 400 });
@@ -87,6 +91,7 @@ export async function POST(req: Request) {
     returning id`;
 
   await insertLeadsQuery(campaign.id, leads);
+  if (plan.set) await savePlan(campaign.id, plan.set);
   if (launch.set) {
     const d = launch.set;
     await sql`

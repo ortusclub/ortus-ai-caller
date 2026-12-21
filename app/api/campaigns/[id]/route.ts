@@ -4,6 +4,8 @@ import { getCampaign, sql } from "@/lib/db";
 import { cachedDailySpend, dailySpend, DAILY_BUDGET_USD } from "@/lib/engine";
 import { cleanPronouns, normalizeGuestRange } from "@/lib/options";
 import { draftLaunch, type DraftLaunchInput } from "@/lib/draft-launch";
+import { planInput, type CallPlanInput } from "@/lib/call-plan";
+import { savePlan } from "@/lib/call-plan-store";
 
 export async function GET(req: Request, ctx: RouteContext<"/api/campaigns/[id]">) {
   const viewer = await resolveViewer(req);
@@ -79,6 +81,8 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]
   // Optional start settings: only a draft takes them here (a campaign that has run keeps what it ran with).
   const launch = draftLaunch(body as DraftLaunchInput);
   if ("error" in launch) return NextResponse.json({ error: launch.error }, { status: 400 });
+  const plan = planInput(body as CallPlanInput);
+  if ("error" in plan) return NextResponse.json({ error: plan.error }, { status: 400 });
   if (launch.set && existing.status !== "draft")
     return NextResponse.json({ error: "Start settings can only be saved on a draft" }, { status: 400 });
 
@@ -103,6 +107,11 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/campaigns/[id]
         sms_template = coalesce(${d.smsTemplate}::text, sms_template),
         sms_from_number = coalesce(${d.smsFromNumber}::text, sms_from_number)
       where id = ${id} and status = 'draft'`;
+  }
+  if (plan.set) {
+    if (existing.status !== "draft") return NextResponse.json({ error: "The call plan can only be changed on a draft" }, { status: 400 });
+    const why = await savePlan(id, plan.set, true);
+    if (why) return NextResponse.json({ error: why }, { status: 503 });
   }
   return NextResponse.json({ ok: true });
 }

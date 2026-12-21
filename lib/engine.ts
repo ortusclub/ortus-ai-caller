@@ -23,6 +23,8 @@ import {
   twilioConfigured,
 } from "./twilio";
 import { noteSmsSent, smsCapacity } from "./sms-stats";
+import { afterUnanswered, leavesVoicemail, planOf } from "./call-plan";
+import { planColumnsReady } from "./call-plan-store";
 
 export const SMS_WAITING = "⏳ Waiting for SMS capacity";
 export const DAILY_BUDGET_USD = Number(process.env.DAILY_BUDGET_USD || 100);
@@ -83,6 +85,13 @@ export async function dailySpend(): Promise<number> {
 // Variables sent to the assistant
 // ---------------------------------------------------------------------------
 
+/** Does the call now being made to this lead leave a voicemail if it reaches one? (The campaign's call plan.) */
+function leaveVm(c: Campaign, lead: Lead): boolean {
+  const plan = planOf(c);
+  // A test call has no attempt count: it is treated as the call on which the voicemail would be left.
+  return leavesVoicemail(plan, lead.call_attempt || plan.triesBefore, lead.voicemail_left_count);
+}
+
 function variablesFor(c: Campaign, lead: Lead): Record<string, string> {
   const gdFirst = c.gd_name.trim().split(/\s+/)[0] ?? "";
   return {
@@ -104,8 +113,8 @@ function variablesFor(c: Campaign, lead: Lead): Record<string, string> {
     host_name: c.gd_name,
     host_first_name: gdFirst,
     host_pronouns: c.gd_pronouns || "They/Them",
-    leave_voicemail: lead.voicemail_left_count >= 1 ? "no" : "yes",
-    voicemail_action: lead.voicemail_left_count >= 1 ? "hang_up_immediately" : "leave_message",
+    leave_voicemail: leaveVm(c, lead) ? "yes" : "no",
+    voicemail_action: leaveVm(c, lead) ? "leave_message" : "hang_up_immediately",
     voicemail_left_count: String(lead.voicemail_left_count),
   };
 }
@@ -209,6 +218,9 @@ export async function dispatch(campaignId: string): Promise<void> {
   if (!lease.length) return;
 
   try {
+    const planned = await planColumnsReady();
+    // Someone waiting for another try is Queued with a time; they are not called before it.
+    const due = planned ? sql`and (next_try_at is null or next_try_at <= now())` : sql``;
     const c = await getCampaign(campaignId);
     if (!c || c.status !== "running" || !c.timezone) return;
     if (c.call_mode === "ai" && !c.assistant_id) return;
@@ -242,9 +254,15 @@ export async function dispatch(campaignId: string): Promise<void> {
       update leads set status = 'Calling...', status_detail = '', started_at = now(), updated_at = now(),
                        call_attempt = call_attempt + 1
       where id in (
-        select id from leads where campaign_id = ${c.id} and status = 'Queued'
+        select id from leads where campaign_id = ${c.id} and status = 'Queued' ${due}
         order by position limit ${slots} for update skip locked)
       returning *`) as Lead[];
+    if (!claimed.length && calling === 0 && planned) {
+      // Everyone left is waiting for their next try.
+      const [w] = (await sql`select min(next_try_at) as at from leads where campaign_id = ${c.id} and status = 'Queued'`) as { at: Date | null }[];
+      await setNote(c.id, `Waiting: ${queued} lead${queued === 1 ? "" : "s"} due another try` + (w?.at ? ` from ${new Date(w.at).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""));
+      return;
+    }
 
     // Ring-and-drop runs as its own pass: place every call first, wait out the ring once,
     // then finish them. The leads sit in "Calling..." while their phone is actually
@@ -382,6 +400,10 @@ export async function processEndOfCall(message: Json): Promise<{ campaignId: str
   const corrected = structured.correctedEmail || extractEmailFromTranscript(transcript);
   const quality = leadQuality(status, structured, summary + " " + transcript);
 
+  // Whether this call was told to leave a voicemail (the same answer the assistant was given when it was placed).
+  const campaign = await getCampaign(lead.campaign_id);
+  const leftVoicemail = campaign ? leaveVm(campaign, lead) : lead.voicemail_left_count < 1;
+
   const updated = (await sql`
     update leads set
       status = ${status},
@@ -394,13 +416,30 @@ export async function processEndOfCall(message: Json): Promise<{ campaignId: str
       lead_quality = ${quality},
       corrected_email = ${corrected && corrected !== lead.email.toLowerCase() ? corrected : ""},
       callback_when = ${structured.callbackWhen},
-      voicemail_left_count = voicemail_left_count + ${status === "Voicemail" ? 1 : 0},
+      voicemail_left_count = voicemail_left_count + ${status === "Voicemail" && leftVoicemail ? 1 : 0},
       updated_at = now()
     where id = ${lead.id} and status = 'Calling...'
     returning *`) as Lead[];
 
   if (updated[0] && FOLLOWUP_SMS_STATUSES.includes(status)) {
-    await sendFollowupSms(updated[0]);
+    // The call plan: the text goes after the call it was planned for, once; then the person is called again
+    // only if the plan asks for more tries. The default plan never calls anyone twice.
+    const planned = campaign ? await planColumnsReady() : false;
+    const plan = planOf(campaign ?? {});
+    const attempt = Math.max(1, updated[0].call_attempt || 1);
+    const next = afterUnanswered(plan, attempt, Boolean((updated[0] as Lead & { followed_up_at?: Date | null }).followed_up_at));
+    if (next.followUp || !planned) {
+      await sendFollowupSms(updated[0]);
+      if (planned) await sql`update leads set followed_up_at = now() where id = ${lead.id}`;
+    }
+    if (planned && next.callAgain && campaign?.call_mode === "ai") {
+      const total = plan.triesBefore + plan.triesAfter;
+      await sql`
+        update leads set status = 'Queued', call_id = null, started_at = null,
+          next_try_at = now() + make_interval(mins => ${plan.gapMinutes}::int),
+          status_detail = ${`${status} on try ${attempt} of ${total}; trying again`}, updated_at = now()
+        where id = ${lead.id} and status = ${status}`;
+    }
   }
   return { campaignId: lead.campaign_id };
 }

@@ -121,3 +121,11 @@ alter table leads add column if not exists reply_closed_at timestamptz;
 
 -- 2026-11-09: optional timezone of the event (e.g. for virtual events); venue/city may now be ''
 alter table campaigns add column if not exists event_timezone text not null default '';
+
+-- The call plan (21 Dec 2026): what happens when someone does not pick up. Defaults = one call, no further calls.
+alter table campaigns add column if not exists voicemail_enabled boolean not null default true;
+alter table campaigns add column if not exists tries_before int not null default 1;
+alter table campaigns add column if not exists tries_after int not null default 0;
+alter table campaigns add column if not exists retry_gap_minutes int not null default 1440;
+alter table leads add column if not exists next_try_at timestamptz;
+alter table leads add column if not exists followed_up_at timestamptz;
