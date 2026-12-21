@@ -1,4 +1,4 @@
-// Run: node --experimental-strip-types --test tests/call-plan.test.ts
+// Run: node --experimental-strip-types --test tests/call-plan.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { afterUnanswered, DEFAULT_PLAN, leavesVoicemail, planInput, planOf } from "../lib/call-plan.ts";
