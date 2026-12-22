@@ -34,8 +34,10 @@ export const DAILY_BUDGET_USD = Number(process.env.DAILY_BUDGET_USD || 100);
 // stop — the SMS window, the calling hours and the blocked-country skip still apply.
 export const MAX_CALLS_PER_RUN = Number(process.env.MAX_CALLS_PER_RUN || 250);
 export const MAX_CALLS_MISSED_CALL = Number(process.env.MAX_CALLS_MISSED_CALL || 0); // 0 = no cap
-// One at a time, for both modes, but for different reasons. AI calls: Vapi allows 10
-// simultaneous calls account-wide and the sheet engine shares them. Ring-and-drop: Vapi
+// AI calls: two at a time per campaign by default (Sam, 22 Dec 2026). Vapi allows 10 simultaneous calls
+// account-wide and the sheet engine shares them; when the account is full the dispatcher waits and retries.
+export const AI_CALL_CONCURRENCY = Math.max(1, Number(process.env.AI_CALL_CONCURRENCY || 2));
+// Ring-and-drop stays one at a time: Vapi
 // isn't involved, but several short calls a second from one number is what carrier
 // analytics scores as robocalling, and a flagged number is worth more than a fast
 // campaign. Raise MISSED_CALL_CONCURRENCY only with that in mind.

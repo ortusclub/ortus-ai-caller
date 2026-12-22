@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { resolveUserEmail, isAdmin, ownsCampaign } from "@/lib/auth";
 import { getCampaign, sql } from "@/lib/db";
-import { dispatch } from "@/lib/engine";
+import { dispatch, AI_CALL_CONCURRENCY } from "@/lib/engine";
 import { RETRYABLE_STATUSES } from "@/lib/status";
 import { CALLING_WINDOW_LABEL, isValidTimezone, isWithinCallingWindow } from "@/lib/time";
 import { planInput } from "@/lib/call-plan";
@@ -92,7 +92,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
       await sql`update campaigns set status = 'running', status_note = 'Starting…', round = round + 1,
                   call_mode = ${callMode},
                   assistant_id = ${assistantId}, assistant_name = ${assistantName}, timezone = ${tz},
-                  concurrency = 1, sms_enabled = ${Boolean(body.smsEnabled)},
+                  concurrency = ${AI_CALL_CONCURRENCY}, sms_enabled = ${Boolean(body.smsEnabled)},
                   sms_template = ${String(body.smsTemplate ?? "").slice(0, 1000)},
                   sms_from_number = ${String(body.smsFromNumber ?? c.sms_from_number ?? "")},
                   calls_this_run = 0, started_at = now(), started_by = ${email}, dispatch_lock = null

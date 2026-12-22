@@ -196,7 +196,7 @@ export default function LaunchPanel({
               </option>
             ))}
           </select>
-          <p className="text-[0.72rem] text-gray mt-1.5">Use the leads&apos; timezone. {smsVm ? "Voicemails" : "Calls"} go out one at a time, {CALLING_WINDOW_LABEL}.</p>
+          <p className="text-[0.72rem] text-gray mt-1.5">Use the leads&apos; timezone. {smsVm ? "Voicemails go out one at a time" : "Calls go out two at a time"}, {CALLING_WINDOW_LABEL}.</p>
         </div>
         <div>
           <label className="label">Text from</label>
