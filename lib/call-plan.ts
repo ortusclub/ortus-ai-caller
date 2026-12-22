@@ -56,11 +56,14 @@ export function afterUnanswered(plan: CallPlan, attempt: number, alreadyFollowed
   return { followUp: !alreadyFollowedUp && attempt >= plan.triesBefore, callAgain: attempt < plan.triesBefore + plan.triesAfter };
 }
 
+/** How every voicemail message ends. The status rules use it to recognise a call that ended on the voicemail message. */
+export const VOICEMAIL_SIGNOFF = "Thanks, and have a great day.";
+
 /** What is said after the beep when Vapi's voicemail detection hears a voicemail box (wording agreed with Sam, 22 Dec 2026). */
 export function voicemailMessage(v: { name: string; host: string; event: string; textFollows: boolean }): string {
   const hi = v.name.trim() ? `Hi ${v.name.trim()}, ` : "Hi, ";
   const who = v.host.trim() ? `this is Alex calling on behalf of ${v.host.trim()} at The Ortus Club` : "this is Alex calling from The Ortus Club";
   const about = v.event.trim() ? ` about ${v.event.trim()}` : "";
   const next = v.textFollows ? "I'll send you a text with the details." : "I'll try you again another time.";
-  return `${hi}${who}${about}. ${next} Thanks, and have a great day.`;
+  return `${hi}${who}${about}. ${next} ${VOICEMAIL_SIGNOFF}`;
 }

@@ -61,7 +61,7 @@ export async function createCall(params: {
     return await placeCall(params, phoneNumberId, detect ? voicemailOverrides(params.voicemail!.message) : {});
   } catch (e) {
     // If Vapi refuses the voicemail settings themselves, the call still goes out the way it did before.
-    if (detect && /voicemail/i.test(e instanceof Error ? e.message : String(e))) {
+    if (detect && /voicemail|hook/i.test(e instanceof Error ? e.message : String(e))) {
       console.error("[vapi] voicemail detection refused, calling without it:", e instanceof Error ? e.message : e);
       return placeCall(params, phoneNumberId, {});
     }
@@ -77,8 +77,27 @@ export function voicemailOverrides(message?: string): Record<string, unknown> {
       beepMaxAwaitSeconds: 25,
     },
     ...(message ? { voicemailMessage: message } : {}),
+    // The fallback for a voicemail box the detector does not recognise (Sam's phone, 22 Dec 2026): when nobody
+    // says anything for a few seconds after Alex speaks, Alex says the voicemail message and ends the call,
+    // instead of asking "Are you still there?". It fires once per call. Hooks in an override are added to the
+    // assistant's own; this one is shorter than the assistant's idle message, so it speaks first.
+    ...(message
+      ? {
+          hooks: [
+            {
+              on: "customer.speech.timeout",
+              name: "voicemail_fallback",
+              options: { timeoutSeconds: VOICEMAIL_FALLBACK_SECONDS, triggerMaxCount: 1, triggerResetMode: "never" },
+              do: [{ type: "say", exact: message }, { type: "tool", tool: { type: "endCall" } }],
+            },
+          ],
+        }
+      : {}),
   };
 }
+
+// Seconds of silence after Alex speaks before the voicemail message is said. Tunable without a release.
+export const VOICEMAIL_FALLBACK_SECONDS = Math.min(30, Math.max(2, Number(process.env.VAPI_VOICEMAIL_FALLBACK_SECONDS) || 5));
 
 function placeCall(
   params: { assistantId: string; phone: string; name: string; variableValues: Record<string, string>; metadata: Record<string, string | number> },

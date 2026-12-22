@@ -119,6 +119,9 @@ export function detectNumberFailed(transcript: string, summary: string): boolean
   ].some((p) => text.includes(p));
 }
 
+// How every voicemail message ends (the same text as VOICEMAIL_SIGNOFF in call-plan.ts; a test keeps them equal).
+export const VOICEMAIL_SIGNOFF = "Thanks, and have a great day.";
+
 /** True when the transcript has words but every line is Alex's ("AI: ..."): the other side never said anything. */
 export function nobodySpoke(transcript: string): boolean {
   const lines = transcript.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -137,7 +140,8 @@ export function determineStatus(input: {
   // Alex's greeting was filed as "Spoke to Human", so the follow-up text never went). A line that stayed open and
   // silent until the call timed out is a voicemail box; anything else is no answer.
   if (nobodySpoke(input.transcript) && (!fromVapi || fromVapi === "Spoke to Human" || fromVapi === "Hung Up (≤30s)")) {
-    return /silence|voicemail/i.test(input.endedReason) ? "Voicemail" : "No Answer";
+    // Ended on silence or on a detected voicemail, or Alex got as far as the voicemail message: a voicemail box.
+    return /silence|voicemail/i.test(input.endedReason) || input.transcript.includes(VOICEMAIL_SIGNOFF) ? "Voicemail" : "No Answer";
   }
   if (fromVapi) return fromVapi;
 
