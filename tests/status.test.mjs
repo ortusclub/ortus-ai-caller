@@ -19,6 +19,11 @@ test("a call that ended on the voicemail message is a voicemail", () => {
   assert.equal(determineStatus({ ...base, endedReason: "assistant-ended-call", transcript: left }), "Voicemail");
 });
 
+test("Alex ending a call nobody answered is a voicemail, even with the last word cut", () => {
+  const cut = "AI: Hi. This is Alex. Am I speaking with Sam?\nAI: Are you still there?\nAI: Hi, Sam. This is Alex calling on behalf of Sam. I'll send you a text with the details. Thanks, and have a great\nAI: Goodbye.\n";
+  assert.equal(determineStatus({ ...base, endedReason: "assistant-ended-call", transcript: cut }), "Voicemail");
+});
+
 test("a real conversation is unchanged", () => {
   const talk = ONLY_ALEX + "User: Yes this is Sam, what is this about? I am quite busy at the moment but go ahead and tell me more.\n";
   assert.equal(nobodySpoke(talk), false);
