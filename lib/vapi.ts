@@ -74,7 +74,9 @@ export function voicemailOverrides(message?: string): Record<string, unknown> {
     voicemailDetection: {
       provider: "vapi",
       backoffPlan: { startAtSeconds: 2, frequencySeconds: 2.5, maxRetries: 6 },
-      beepMaxAwaitSeconds: 25,
+      // How long Vapi waits for a beep before speaking the message. Many boxes record straight away with no
+      // beep (Sam's phone, 22 Dec 2026): a long wait there is dead air until the call times out. Tunable.
+      beepMaxAwaitSeconds: Math.min(60, Math.max(0, Number(process.env.VAPI_BEEP_WAIT_SECONDS ?? 4))),
     },
     ...(message ? { voicemailMessage: message } : {}),
     // The fallback for a voicemail box the detector does not recognise (Sam's phone, 22 Dec 2026): when nobody
