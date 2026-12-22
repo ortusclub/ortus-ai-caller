@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types --test tests/call-plan.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { afterUnanswered, DEFAULT_PLAN, leavesVoicemail, planInput, planOf } from "../lib/call-plan.ts";
+import { afterUnanswered, DEFAULT_PLAN, leavesVoicemail, planInput, planOf, voicemailMessage } from "../lib/call-plan.ts";
 
 test("the default plan is one call and nobody is called a second time", () => {
   assert.deepEqual(planOf({}), DEFAULT_PLAN);
@@ -37,4 +37,11 @@ test("what a request may carry", () => {
   assert.ok("error" in planInput({ triesAfter: 9 }));
   assert.ok("error" in planInput({ gapMinutes: 5 }));
   assert.ok("error" in planInput({ voicemailEnabled: "yes" }));
+});
+
+test("the voicemail message names the person, the host and the event", () => {
+  assert.equal(voicemailMessage({ name: "Sam", host: "Donat", event: "the Roundtable", textFollows: true }),
+    "Hi Sam, this is Alex calling on behalf of Donat at The Ortus Club about the Roundtable. I'll send you a text with the details. Thanks, and have a great day.");
+  assert.equal(voicemailMessage({ name: "", host: "", event: "", textFollows: false }),
+    "Hi, this is Alex calling from The Ortus Club. I'll try you again another time. Thanks, and have a great day.");
 });

@@ -1,0 +1,21 @@
+// Run: node --experimental-strip-types --test tests/status.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { determineStatus, nobodySpoke } from "../lib/status.ts";
+
+const ONLY_ALEX = "AI: Hi. This is Alex. I work with Sam at the Ortis Club. Am I speaking with Sam?\nAI: Are you still there?\nAI: Are you still there?\n";
+const base = { structured: { callStatus: "" }, summary: "", durationSec: 70 };
+
+test("a call where only Alex spoke is never 'Spoke to Human'", () => {
+  assert.equal(nobodySpoke(ONLY_ALEX), true);
+  assert.equal(determineStatus({ ...base, endedReason: "silence-timed-out", transcript: ONLY_ALEX }), "Voicemail");
+  assert.equal(determineStatus({ ...base, structured: { callStatus: "Spoke to Human" }, endedReason: "silence-timed-out", transcript: ONLY_ALEX }), "Voicemail");
+  assert.equal(determineStatus({ ...base, endedReason: "customer-ended-call", transcript: ONLY_ALEX }), "No Answer");
+});
+
+test("a real conversation is unchanged", () => {
+  const talk = ONLY_ALEX + "User: Yes this is Sam, what is this about? I am quite busy at the moment but go ahead and tell me more.\n";
+  assert.equal(nobodySpoke(talk), false);
+  assert.equal(determineStatus({ ...base, endedReason: "customer-ended-call", transcript: talk }), "Spoke to Human");
+  assert.equal(nobodySpoke(""), false);
+});

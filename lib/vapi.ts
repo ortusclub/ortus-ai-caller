@@ -50,9 +50,41 @@ export async function createCall(params: {
   name: string;
   variableValues: Record<string, string>;
   metadata: Record<string, string | number>;
+  /** Vapi's own voicemail detection for this call: `message` is said after the beep; without one the call hangs up. */
+  voicemail?: { message?: string };
 }): Promise<{ id: string }> {
   const phoneNumberId = process.env.VAPI_PHONE_NUMBER_ID;
   if (!phoneNumberId) throw new Error("VAPI_PHONE_NUMBER_ID is not configured");
+  // VAPI_VOICEMAIL_DETECTION=0 switches detection off without a release.
+  const detect = params.voicemail && process.env.VAPI_VOICEMAIL_DETECTION !== "0";
+  try {
+    return await placeCall(params, phoneNumberId, detect ? voicemailOverrides(params.voicemail!.message) : {});
+  } catch (e) {
+    // If Vapi refuses the voicemail settings themselves, the call still goes out the way it did before.
+    if (detect && /voicemail/i.test(e instanceof Error ? e.message : String(e))) {
+      console.error("[vapi] voicemail detection refused, calling without it:", e instanceof Error ? e.message : e);
+      return placeCall(params, phoneNumberId, {});
+    }
+    throw e;
+  }
+}
+
+export function voicemailOverrides(message?: string): Record<string, unknown> {
+  return {
+    voicemailDetection: {
+      provider: "vapi",
+      backoffPlan: { startAtSeconds: 2, frequencySeconds: 2.5, maxRetries: 6 },
+      beepMaxAwaitSeconds: 25,
+    },
+    ...(message ? { voicemailMessage: message } : {}),
+  };
+}
+
+function placeCall(
+  params: { assistantId: string; phone: string; name: string; variableValues: Record<string, string>; metadata: Record<string, string | number> },
+  phoneNumberId: string,
+  extra: Record<string, unknown>,
+): Promise<{ id: string }> {
   return vapiFetch("/call", {
     method: "POST",
     body: JSON.stringify({
@@ -74,6 +106,7 @@ export async function createCall(params: {
           headers: { "x-webhook-secret": process.env.VAPI_WEBHOOK_SECRET || "" },
         },
         serverMessages: ["end-of-call-report"],
+        ...extra,
       },
     }),
   });

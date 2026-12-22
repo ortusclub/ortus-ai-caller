@@ -23,7 +23,7 @@ import {
   twilioConfigured,
 } from "./twilio";
 import { noteSmsSent, smsCapacity } from "./sms-stats";
-import { afterUnanswered, leavesVoicemail, planOf } from "./call-plan";
+import { afterUnanswered, leavesVoicemail, planOf, voicemailMessage } from "./call-plan";
 import { planColumnsReady } from "./call-plan-store";
 
 export const SMS_WAITING = "⏳ Waiting for SMS capacity";
@@ -84,6 +84,12 @@ export async function dailySpend(): Promise<number> {
 // ---------------------------------------------------------------------------
 // Variables sent to the assistant
 // ---------------------------------------------------------------------------
+
+/** Vapi's voicemail detection for this call: the message to leave after the beep, or none (hang up). */
+function voicemailFor(c: Campaign, lead: Lead, textFollows: boolean): { message?: string } {
+  if (!leaveVm(c, lead)) return {};
+  return { message: voicemailMessage({ name: lead.first_name || "", host: c.gd_name || "", event: c.event_name || "", textFollows }) };
+}
 
 /** Does the call now being made to this lead leave a voicemail if it reaches one? (The campaign's call plan.) */
 function leaveVm(c: Campaign, lead: Lead): boolean {
@@ -151,6 +157,7 @@ export async function testCall(opts: {
       phone: opts.phone,
       name: opts.firstName,
       variableValues: variablesFor(c, lead),
+      voicemail: voicemailFor(c, lead, opts.smsEnabled && Boolean(opts.smsTemplate.trim())),
       metadata: { campaignId: c.id, test: "true" },
     });
     callId = call.id;
@@ -300,6 +307,7 @@ export async function dispatch(campaignId: string): Promise<void> {
           phone: lead.phone,
           name: lead.first_name,
           variableValues: variablesFor(c, lead),
+          voicemail: voicemailFor(c, lead, c.sms_enabled && Boolean(c.sms_template.trim())),
           metadata: { leadId: lead.id, campaignId: c.id, source: "ortus-ai-caller" },
         });
         await sql`update leads set call_id = ${call.id}, updated_at = now() where id = ${lead.id}`;
