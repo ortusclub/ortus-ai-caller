@@ -119,6 +119,12 @@ export function detectNumberFailed(transcript: string, summary: string): boolean
   ].some((p) => text.includes(p));
 }
 
+/** True when the transcript has words but every line is Alex's ("AI: ..."): the other side never said anything. */
+export function nobodySpoke(transcript: string): boolean {
+  const lines = transcript.split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines.length > 0 && lines.every((l) => /^(ai|assistant|bot)\s*:/i.test(l));
+}
+
 export function determineStatus(input: {
   structured: Structured;
   endedReason: string;
@@ -127,6 +133,12 @@ export function determineStatus(input: {
   durationSec: number | null;
 }): string {
   const fromVapi = normalizeStatus(input.structured.callStatus);
+  // Only Alex spoke: nobody was reached, whatever the call analysis says (22 Dec 2026: a voicemail box that took
+  // Alex's greeting was filed as "Spoke to Human", so the follow-up text never went). A line that stayed open and
+  // silent until the call timed out is a voicemail box; anything else is no answer.
+  if (nobodySpoke(input.transcript) && (!fromVapi || fromVapi === "Spoke to Human" || fromVapi === "Hung Up (≤30s)")) {
+    return /silence|voicemail/i.test(input.endedReason) ? "Voicemail" : "No Answer";
+  }
   if (fromVapi) return fromVapi;
 
   const reason = input.endedReason.toLowerCase();
