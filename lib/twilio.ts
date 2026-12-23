@@ -251,6 +251,28 @@ export async function placeDoubleCallVoicemail(to: string, message: string, from
 }
 
 /**
+ * What became of a call we placed: Twilio's status, how long it was connected, and the first error Twilio
+ * logged while running it (a bad <Say> voice shows up here, not when the call is created).
+ */
+export async function callOutcome(callSid: string): Promise<{ status: string; seconds: number; error: string }> {
+  const { sid, auth } = creds();
+  const base = `https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls/${encodeURIComponent(callSid)}`;
+  const get = async (url: string) => {
+    const res = await fetch(url, { headers: { Authorization: auth }, cache: "no-store" });
+    return res.ok ? await res.json() : {};
+  };
+  const call = await get(`${base}.json`);
+  const notes = await get(`${base}/Notifications.json`);
+  const first = (notes.notifications ?? [])[0] as { error_code?: string; message_text?: string } | undefined;
+  let error = "";
+  if (first) {
+    const msg = new URLSearchParams(first.message_text ?? "").get("Msg") ?? "";
+    error = `Twilio error ${first.error_code ?? "?"}${msg ? `: ${msg.slice(0, 140)}` : ""}`;
+  }
+  return { status: String(call.status ?? "unknown"), seconds: Number(call.duration ?? 0), error };
+}
+
+/**
  * Outbound message counts per Rome day from Twilio's usage records — one request for the
  * whole week, instead of paging through thousands of messages.
  */

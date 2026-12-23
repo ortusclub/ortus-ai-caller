@@ -18,6 +18,7 @@ import {
   canTextFrom,
   placeMissedCall,
   placeDoubleCallVoicemail,
+  callOutcome,
   sendSms,
   SMS_GAP_DAYS,
   textedRecently,
@@ -305,7 +306,24 @@ export async function dispatch(campaignId: string): Promise<void> {
       if (placedNow.length) {
         await setNote(c.id, `Calling (${placedNow.length} ringing, ${queued - claimed.length} queued)`);
         // A voicemail drop is still being read out when the calls are placed: let it finish before the text.
-        await new Promise((r) => setTimeout(r, (c.voicemail_drop ? 26 : MISSED_CALL_RING_SECONDS + 2) * 1000));
+        await new Promise((r) => setTimeout(r, (c.voicemail_drop ? 32 : MISSED_CALL_RING_SECONDS + 2) * 1000));
+        if (c.voicemail_drop) {
+          // Say what the message call actually did: connected and for how long, or Twilio's error.
+          for (const lead of placedNow) {
+            try {
+              const sid = ((await sql`select call_id from leads where id = ${lead.id}`)[0] as { call_id: string }).call_id;
+              const o = await callOutcome(sid);
+              const detail = o.error
+                ? `Voicemail drop failed (${o.error})`
+                : o.seconds >= 8
+                  ? `Voicemail drop: message call connected for ${o.seconds}s`
+                  : `Voicemail drop: message call ${o.status}${o.seconds ? `, ${o.seconds}s` : ""} (probably no voicemail left)`;
+              await sql`update leads set status_detail = ${detail}, updated_at = now() where id = ${lead.id}`;
+            } catch (e) {
+              console.error("voicemail drop outcome", lead.id, e);
+            }
+          }
+        }
         for (const lead of placedNow) await finishMissedCall(lead.id);
       }
       await setNote(c.id, `Calling (0 active, ${queued - claimed.length} queued)`);
