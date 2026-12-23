@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
-import { cachedDailySpend, dailySpend, dispatch, pollInboundReplies, reconcileStaleCalls, retryWaitingSms } from "@/lib/engine";
+import { cachedDailySpend, checkSmsDelivery, dailySpend, dispatch, pollInboundReplies, reconcileStaleCalls, retryWaitingSms } from "@/lib/engine";
 import { cachedSmsStats, smsStats } from "@/lib/sms-stats";
 
 export const maxDuration = 60;
@@ -29,6 +29,11 @@ export async function GET(req: Request) {
     result.smsRetried = await retryWaitingSms();
   } catch (e) {
     result.smsRetryError = String(e);
+  }
+  try {
+    result.smsDelivery = await checkSmsDelivery();
+  } catch (e) {
+    result.smsDeliveryError = String(e);
   }
   try {
     result.replies = await pollInboundReplies();

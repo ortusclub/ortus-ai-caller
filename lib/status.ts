@@ -283,6 +283,10 @@ const TWILIO_REASONS: Record<string, { text: string; soft: boolean }> = {
   "30005": { text: "Number doesn't exist any more", soft: true },
   "30006": { text: "Landline or unreachable carrier", soft: true },
   "30007": { text: "Carrier blocked the message as spam", soft: false },
+  "30004": { text: "The phone or its network blocked the message", soft: false },
+  "30008": { text: "The phone network did not deliver it (no reason given)", soft: false },
+  "30034": { text: "US number not registered for texting (A2P 10DLC)", soft: false },
+  "30410": { text: "Phone network timed out", soft: false },
   "63038": { text: "Daily text limit reached — waiting for capacity", soft: true },
 };
 
@@ -295,4 +299,22 @@ export function twilioReason(raw: string): TwilioReason {
   // Unknown code: keep Twilio's own sentence, without the HTTP wrapper and account id.
   const inner = raw.match(/\(\d+:\s*([^)]+)\)/)?.[1] ?? raw;
   return { text: inner.replace(/Account AC[0-9a-f]+ /i, "").slice(0, 160), soft: false };
+}
+
+/**
+ * What to show once Twilio reports back on a text it accepted. "SMS Sent" only ever meant Twilio took it;
+ * the phone network can still drop it (Sam's Italian phone, 23 Dec 2026). null = no news yet, ask again later.
+ */
+export const SMS_DELIVERED = "✅ SMS Delivered";
+export const SMS_NO_RECEIPT = "✅ SMS Sent (no delivery receipt)";
+export function deliveryStatus(twilioStatus: string, errorCode: number | string | null, ageMinutes: number): string | null {
+  const st = (twilioStatus || "").toLowerCase();
+  if (st === "delivered") return SMS_DELIVERED;
+  if (st === "undelivered" || st === "failed") {
+    const code = String(errorCode ?? "");
+    const reason = TWILIO_REASONS[code]?.text ?? (code ? `Twilio error ${code}` : "no reason given");
+    return `❌ Not delivered (${reason})`;
+  }
+  // Some networks never send a receipt: stop asking after half an hour, and say so.
+  return ageMinutes >= 30 ? SMS_NO_RECEIPT : null;
 }

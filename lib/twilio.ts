@@ -118,6 +118,18 @@ export async function textedRecently(to: string, fromOverride?: string): Promise
   return msgs.length > 0;
 }
 
+/** Twilio's current word on one message we sent: its status and, if it failed, the error code. */
+export async function messageStatus(messageSid: string): Promise<{ status: string; error_code: number | string | null }> {
+  const { sid, auth } = creds();
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages/${encodeURIComponent(messageSid)}.json`, {
+    headers: { Authorization: auth },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Twilio ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const j = await res.json();
+  return { status: String(j.status ?? ""), error_code: j.error_code ?? null };
+}
+
 export async function sendSms(to: string, body: string, fromOverride?: string): Promise<string> {
   const { sid, from: fallback, auth } = creds();
   const from = fromOverride || fallback;

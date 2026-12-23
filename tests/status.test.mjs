@@ -32,3 +32,12 @@ test("a real conversation is unchanged", () => {
 });
 
 test("both files agree on how a voicemail message ends", () => { assert.equal(VOICEMAIL_SIGNOFF, PLAN_SIGNOFF); });
+
+import { deliveryStatus } from "../lib/status.ts";
+test("delivery report wording", () => {
+  assert.equal(deliveryStatus("delivered", null, 1), "✅ SMS Delivered");
+  assert.equal(deliveryStatus("undelivered", 30007, 1), "❌ Not delivered (Carrier blocked the message as spam)");
+  assert.equal(deliveryStatus("failed", 12345, 1), "❌ Not delivered (Twilio error 12345)");
+  assert.equal(deliveryStatus("sent", null, 2), null);
+  assert.equal(deliveryStatus("sent", null, 31), "✅ SMS Sent (no delivery receipt)");
+});
