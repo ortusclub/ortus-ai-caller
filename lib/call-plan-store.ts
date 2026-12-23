@@ -12,6 +12,7 @@ export function planColumnsReady(): Promise<boolean> {
       await sql`alter table campaigns add column if not exists tries_before int not null default 1`;
       await sql`alter table campaigns add column if not exists tries_after int not null default 0`;
       await sql`alter table campaigns add column if not exists retry_gap_minutes int not null default 1440`;
+      await sql`alter table campaigns add column if not exists voicemail_drop boolean not null default false`;
       await sql`alter table leads add column if not exists next_try_at timestamptz`;
       await sql`alter table leads add column if not exists followed_up_at timestamptz`;
       return true;
@@ -35,4 +36,10 @@ export async function savePlan(campaignId: string, set: Partial<CallPlan>, onlyD
       retry_gap_minutes = coalesce(${set.gapMinutes ?? null}::int, retry_gap_minutes)
     where id = ${campaignId} and (not ${onlyDraft} or status = 'draft')`;
   return null;
+}
+
+/** Missed-call campaigns only: leave a voicemail drop (two short calls) instead of a plain missed call. */
+export async function setVoicemailDrop(campaignId: string, on: boolean): Promise<void> {
+  if (!(await planColumnsReady())) return;
+  await sql`update campaigns set voicemail_drop = ${on} where id = ${campaignId}`;
 }

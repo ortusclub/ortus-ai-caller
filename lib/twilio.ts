@@ -197,6 +197,58 @@ export async function placeMissedCall(to: string, fromOverride?: string): Promis
   return JSON.parse(text).sid;
 }
 
+const xmlEscape = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+export const VM_DROP_RING_CAP_SECONDS = Number(process.env.VM_DROP_RING_CAP_SECONDS || 5);
+export const VM_DROP_GAP_MS = Number(process.env.VM_DROP_GAP_MS || 2000);
+export const VM_DROP_PAUSE_SECONDS = Number(process.env.VM_DROP_PAUSE_SECONDS || 6);
+export const VM_DROP_VOICE = process.env.VM_DROP_VOICE || "Polly.Joanna-Neural";
+
+/**
+ * Voicemail drop, the "double call" from the Simple Automated Calling sheet (its placeDoubleCallVoicemail_):
+ * call 1 rings briefly to engage the line; call 2, placed while it rings, should land in voicemail, waits out
+ * the greeting and reads the message; call 1 is then cancelled, so the person sees a short missed call and a
+ * voicemail. Best effort: with call waiting the second call may just ring, and someone who answers it hears
+ * the message. Returns call 2's SID.
+ */
+export async function placeDoubleCallVoicemail(to: string, message: string, fromOverride?: string): Promise<string> {
+  const { sid, from: fallback, auth } = creds();
+  const from = fromOverride || fallback;
+  const base = `https://api.twilio.com/2010-04-01/Accounts/${sid}`;
+  const post = (path: string, params: Record<string, string>) =>
+    fetch(base + path, {
+      method: "POST",
+      headers: { Authorization: auth, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(params),
+    });
+  const fail = async (label: string, res: Response) => {
+    const text = await res.text();
+    let msg = text.slice(0, 200);
+    try {
+      const j = JSON.parse(text);
+      msg = `${j.code}: ${j.message}`;
+    } catch {}
+    return new Error(`Twilio ${res.status} (${msg}) [${label}]`);
+  };
+  const c1 = await post("/Calls.json", { To: to, From: from, Timeout: String(VM_DROP_RING_CAP_SECONDS), Twiml: "<Response><Hangup/></Response>" });
+  if (!c1.ok) throw await fail("call 1", c1);
+  const call1 = (await c1.json()).sid as string;
+  const deadline = Date.now() + 12_000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 250));
+    try {
+      const st = (await (await fetch(`${base}/Calls/${call1}.json`, { headers: { Authorization: auth }, cache: "no-store" })).json()).status;
+      if (["ringing", "in-progress", "completed", "canceled", "busy", "no-answer", "failed"].includes(st)) break;
+    } catch {}
+  }
+  const twiml = `<Response><Pause length="${VM_DROP_PAUSE_SECONDS}"/><Say voice="${VM_DROP_VOICE}">${xmlEscape(message)}</Say><Hangup/></Response>`;
+  const c2 = await post("/Calls.json", { To: to, From: from, Timeout: "40", Twiml: twiml });
+  await new Promise((r) => setTimeout(r, VM_DROP_GAP_MS));
+  await post(`/Calls/${call1}.json`, { Status: "canceled" }).catch(() => null);
+  if (!c2.ok) throw await fail("call 2", c2);
+  return (await c2.json()).sid as string;
+}
+
 /**
  * Outbound message counts per Rome day from Twilio's usage records — one request for the
  * whole week, instead of paging through thousands of messages.

@@ -5,7 +5,7 @@ import { dispatch, AI_CALL_CONCURRENCY } from "@/lib/engine";
 import { RETRYABLE_STATUSES } from "@/lib/status";
 import { CALLING_WINDOW_LABEL, isValidTimezone, isWithinCallingWindow } from "@/lib/time";
 import { planInput } from "@/lib/call-plan";
-import { planColumnsReady, savePlan } from "@/lib/call-plan-store";
+import { planColumnsReady, savePlan, setVoicemailDrop } from "@/lib/call-plan-store";
 
 export const maxDuration = 60;
 
@@ -21,6 +21,8 @@ type Body = {
   smsTemplate?: string;
   // The call plan (lib/call-plan.ts); left as stored when not given.
   voicemailEnabled?: boolean;
+  // Missed-call mode only: leave a voicemail drop instead of a plain missed call. Off unless true is sent.
+  voicemailDrop?: boolean;
   triesBefore?: number;
   triesAfter?: number;
   gapMinutes?: number;
@@ -56,6 +58,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
       if (!isValidTimezone(tz)) return bad("Pick a valid timezone");
       const closed = windowCheck(tz);
       if (closed) return closed;
+      await setVoicemailDrop(id, callMode === "missed_call" && body.voicemailDrop === true);
 
       let queued: number;
       if (body.action === "start") {

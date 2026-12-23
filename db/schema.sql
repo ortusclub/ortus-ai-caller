@@ -129,3 +129,5 @@ alter table campaigns add column if not exists tries_after int not null default 
 alter table campaigns add column if not exists retry_gap_minutes int not null default 1440;
 alter table leads add column if not exists next_try_at timestamptz;
 alter table leads add column if not exists followed_up_at timestamptz;
+
+alter table campaigns add column if not exists voicemail_drop boolean not null default false;
