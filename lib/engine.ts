@@ -9,6 +9,8 @@ import {
   leadQuality,
   renderTemplate,
   twilioReason,
+  deliveryStatus,
+  SMS_NO_RECEIPT,
 } from "./status";
 import { smsBlockedCountry } from "./phone";
 import { mailerConfigured, sendMail } from "./mail";
@@ -18,6 +20,7 @@ import {
   sendSms,
   SMS_GAP_DAYS,
   textedRecently,
+  messageStatus,
   MISSED_CALL_RING_SECONDS,
   TWILIO_DAILY_LIMIT_CODE,
   twilioConfigured,
@@ -497,6 +500,42 @@ async function sendFollowupSms(lead: Lead) {
     const { text, soft } = twilioReason(msg);
     await set(`${soft ? "⏭️ Skipped" : "❌ Not sent"} (${text})`, body);
   }
+}
+
+/**
+ * Asks Twilio what became of the follow-up texts it accepted, and says so on the lead: delivered, not
+ * delivered (with the reason), or no receipt. Runs from the 1-min cron; looks back three days.
+ */
+export async function checkSmsDelivery(limit = 40): Promise<number> {
+  if (!twilioConfigured()) return 0;
+  const rows = (await sql`
+    select l.id, l.sms_sent_at,
+           (select m.twilio_sid from sms_messages m
+             where m.lead_id = l.id and m.direction = 'outbound' and m.twilio_sid <> ''
+             order by m.created_at desc limit 1) as sid
+    from leads l
+    where l.sms_status in ('✅ SMS Sent', '✅ SMS Sent (queued)')
+      and l.sms_sent_at < now() - interval '40 seconds' and l.sms_sent_at > now() - interval '3 days'
+    order by l.sms_sent_at limit ${limit}`) as { id: string; sms_sent_at: string; sid: string | null }[];
+  let settled = 0;
+  for (const r of rows) {
+    const age = (Date.now() - new Date(r.sms_sent_at).getTime()) / 60_000;
+    let next: string | null;
+    try {
+      if (!r.sid) next = age >= 30 ? SMS_NO_RECEIPT : null;
+      else {
+        const m = await messageStatus(r.sid);
+        next = deliveryStatus(m.status, m.error_code, age);
+      }
+    } catch (e) {
+      console.error("sms delivery check", r.id, e);
+      continue;
+    }
+    if (!next) continue;
+    await sql`update leads set sms_status = ${next}, updated_at = now() where id = ${r.id}`;
+    settled++;
+  }
+  return settled;
 }
 
 /**
