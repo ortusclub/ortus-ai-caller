@@ -21,7 +21,7 @@ type Body = {
   smsTemplate?: string;
   // The call plan (lib/call-plan.ts); left as stored when not given.
   voicemailEnabled?: boolean;
-  // Missed-call mode only: leave a voicemail drop instead of a plain missed call. Off unless true is sent.
+  // Drop call: ring briefly and leave a voicemail instead of a full ring. Off unless true is sent.
   voicemailDrop?: boolean;
   triesBefore?: number;
   triesAfter?: number;
@@ -58,7 +58,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/campaigns/[id]/
       if (!isValidTimezone(tz)) return bad("Pick a valid timezone");
       const closed = windowCheck(tz);
       if (closed) return closed;
-      await setVoicemailDrop(id, callMode === "missed_call" && body.voicemailDrop === true);
+      // Missed-call mode: a recorded message. AI mode: the AI caller leaves the message in its own voice.
+      await setVoicemailDrop(id, body.voicemailDrop === true);
 
       let queued: number;
       if (body.action === "start") {

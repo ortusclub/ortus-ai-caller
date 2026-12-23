@@ -19,6 +19,8 @@ import {
   placeMissedCall,
   placeDoubleCallVoicemail,
   callOutcome,
+  engageLine,
+  ENGAGE_HOLD_MS,
   sendSms,
   SMS_GAP_DAYS,
   textedRecently,
@@ -335,6 +337,16 @@ export async function dispatch(campaignId: string): Promise<void> {
     let halted = false;
     for (const lead of claimed) {
       try {
+        // Drop call in the caller's voice: keep the line busy with a short ring so the AI call lands in
+        // voicemail, where it leaves the message. If the ring cannot be placed, the AI call still goes out.
+        let release: (() => Promise<void>) | null = null;
+        if (c.voicemail_drop) {
+          try {
+            release = await engageLine(lead.phone, c.sms_from_number || undefined);
+          } catch (e) {
+            console.error("drop call: could not engage the line", lead.id, e);
+          }
+        }
         const call = await createCall({
           assistantId: c.assistant_id!,
           phone: lead.phone,
@@ -342,6 +354,10 @@ export async function dispatch(campaignId: string): Promise<void> {
           variableValues: variablesFor(c, lead),
           voicemail: voicemailFor(c, lead, c.sms_enabled && Boolean(c.sms_template.trim())),
           metadata: { leadId: lead.id, campaignId: c.id, source: "ortus-ai-caller" },
+        }).finally(async () => {
+          if (!release) return;
+          await new Promise((r) => setTimeout(r, ENGAGE_HOLD_MS));
+          await release();
         });
         await sql`update leads set call_id = ${call.id}, updated_at = now() where id = ${lead.id}`;
         placed++;
