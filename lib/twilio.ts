@@ -102,7 +102,16 @@ export async function accountWindow(): Promise<SmsWindow> {
   return { total: accepted.length, ours: byNumber[from] ?? 0, byNumber, since: since.toISOString() };
 }
 
+// Our own test phones: the "texted recently" rule is skipped for these only, so a test can be repeated
+// (Sam, 23 Dec 2026). Comma-separated in SMS_TEST_NUMBERS; never put a contact's number here.
+const digits = (n: string) => n.replace(/\D/g, "");
+export function isTestNumber(to: string): boolean {
+  const list = (process.env.SMS_TEST_NUMBERS ?? "+393513026101").split(",").map(digits).filter(Boolean);
+  return list.includes(digits(to));
+}
+
 export async function textedRecently(to: string, fromOverride?: string): Promise<boolean> {
+  if (isTestNumber(to)) return false;
   const from = fromOverride || creds().from;
   const since = new Date(Date.now() - (SMS_GAP_DAYS - 1) * 86400_000);
   const msgs = await listMessages({ From: from, To: to, "DateSent>": utcDate(since) }, 1);
