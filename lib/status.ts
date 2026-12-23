@@ -141,7 +141,9 @@ export function determineStatus(input: {
   // silent until the call timed out is a voicemail box; anything else is no answer.
   if (nobodySpoke(input.transcript) && (!fromVapi || fromVapi === "Spoke to Human" || fromVapi === "Hung Up (≤30s)")) {
     // Ended on silence or on a detected voicemail, or Alex got as far as the voicemail message: a voicemail box.
-    return /silence|voicemail/i.test(input.endedReason) || input.transcript.includes(VOICEMAIL_SIGNOFF) ? "Voicemail" : "No Answer";
+    // ...or Alex ended the call itself: with nobody speaking, that only happens after the voicemail fallback has
+    // said its message (22 Dec 2026: the transcript cut the last word, so the sign-off alone is not a safe test).
+    return /silence|voicemail|assistant-ended/i.test(input.endedReason) || input.transcript.includes(VOICEMAIL_SIGNOFF) ? "Voicemail" : "No Answer";
   }
   if (fromVapi) return fromVapi;
 
