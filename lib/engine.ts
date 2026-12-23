@@ -17,6 +17,7 @@ import { mailerConfigured, sendMail } from "./mail";
 import {
   canTextFrom,
   placeMissedCall,
+  placeDoubleCallVoicemail,
   sendSms,
   SMS_GAP_DAYS,
   textedRecently,
@@ -283,8 +284,16 @@ export async function dispatch(campaignId: string): Promise<void> {
       const placedNow: Lead[] = [];
       for (const lead of claimed) {
         try {
-          const sid = await placeMissedCall(lead.phone, c.sms_from_number || undefined);
-          await sql`update leads set call_id = ${sid}, updated_at = now() where id = ${lead.id}`;
+          const textFollows = c.sms_enabled && Boolean(c.sms_template.trim());
+          const sid = c.voicemail_drop
+            ? await placeDoubleCallVoicemail(
+                lead.phone,
+                voicemailMessage({ name: lead.first_name || "", host: c.gd_name || "", event: c.event_name || "", textFollows }),
+                c.sms_from_number || undefined,
+              )
+            : await placeMissedCall(lead.phone, c.sms_from_number || undefined);
+          await sql`update leads set call_id = ${sid}, status_detail = ${c.voicemail_drop ? "Voicemail drop attempted" : ""},
+                      updated_at = now() where id = ${lead.id}`;
           placedNow.push(lead);
         } catch (e) {
           const { text, soft } = twilioReason(e instanceof Error ? e.message : String(e));
@@ -295,7 +304,8 @@ export async function dispatch(campaignId: string): Promise<void> {
       await sql`update campaigns set calls_this_run = calls_this_run + ${placedNow.length} where id = ${c.id}`;
       if (placedNow.length) {
         await setNote(c.id, `Calling (${placedNow.length} ringing, ${queued - claimed.length} queued)`);
-        await new Promise((r) => setTimeout(r, (MISSED_CALL_RING_SECONDS + 2) * 1000));
+        // A voicemail drop is still being read out when the calls are placed: let it finish before the text.
+        await new Promise((r) => setTimeout(r, (c.voicemail_drop ? 26 : MISSED_CALL_RING_SECONDS + 2) * 1000));
         for (const lead of placedNow) await finishMissedCall(lead.id);
       }
       await setNote(c.id, `Calling (0 active, ${queued - claimed.length} queued)`);
