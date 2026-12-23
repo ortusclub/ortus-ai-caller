@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { noteSmsSent, smsCapacity } from "@/lib/sms-stats";
 import { smsBlockedCountry } from "@/lib/phone";
 import { canTextFrom, sendSms, twilioConfigured } from "@/lib/twilio";
+import { twilioReason } from "@/lib/status";
 
 export const maxDuration = 60;
 
@@ -96,7 +97,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/leads/[id]/mess
     await sql`update leads set updated_at = now() where id = ${lead.id}`;
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
+    // 422, not 502: the host replaces a 502 with its own error page, which hid Twilio's reason (23 Dec 2026).
+    const raw = e instanceof Error ? e.message : String(e);
+    return NextResponse.json({ error: `Twilio refused the text: ${twilioReason(raw).text}`, detail: raw.slice(0, 300) }, { status: 422 });
   }
 }
 
