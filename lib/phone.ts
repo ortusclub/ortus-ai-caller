@@ -4,9 +4,10 @@ export type PhoneCheck =
   | { ok: true; e164: string; warning?: string }
   | { ok: false; error: string };
 
-// From the "Overview" tab of the Simple Automated Calling sheet: countries where the
-// +1 Twilio number's follow-up SMS does not arrive (or can't be replied to).
-const SMS_BLOCKED: Record<string, string> = {
+// From the "Overview" tab of the Simple Automated Calling sheet: countries where the +1 Twilio number's
+// follow-up SMS was found not to arrive. They are no longer refused (Sam, 23 Dec 2026: "take all these
+// countries off the list"): we try, and the delivery report says what happened. The CSV preview still warns.
+const SMS_UNRELIABLE: Record<string, string> = {
   "852": "Hong Kong",
   "62": "Indonesia",
   "60": "Malaysia",
@@ -15,6 +16,14 @@ const SMS_BLOCKED: Record<string, string> = {
   "66": "Thailand",
   "33": "France",
 };
+// Countries we refuse to text. Empty unless SMS_BLOCKED_PREFIXES is set, e.g. "63:Philippines,33:France".
+const SMS_BLOCKED: Record<string, string> = Object.fromEntries(
+  (process.env.SMS_BLOCKED_PREFIXES ?? "")
+    .split(",")
+    .map((x) => x.trim().split(":"))
+    .filter((x) => /^\d{1,3}$/.test(x[0] ?? ""))
+    .map((x) => [x[0], x[1] || `+${x[0]}`]),
+);
 const SMS_NO_REPLY: Record<string, string> = {
   "39": "Italy",
   "32": "Belgium",
@@ -52,6 +61,8 @@ export function checkPhone(raw: unknown): PhoneCheck {
   const e164 = "+" + digits;
   const blocked = prefixMatch(digits, SMS_BLOCKED);
   if (blocked) return { ok: true, e164, warning: `${blocked}: can't receive the follow-up SMS` };
+  const shaky = prefixMatch(digits, SMS_UNRELIABLE);
+  if (shaky) return { ok: true, e164, warning: `${shaky}: the follow-up SMS may not arrive` };
   const noReply = prefixMatch(digits, SMS_NO_REPLY);
   if (noReply) return { ok: true, e164, warning: `${noReply}: SMS arrives but can't be replied to` };
   return { ok: true, e164 };
