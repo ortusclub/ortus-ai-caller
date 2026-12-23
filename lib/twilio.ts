@@ -251,6 +251,48 @@ export async function placeDoubleCallVoicemail(to: string, message: string, from
 }
 
 /**
+ * First half of a drop call made with the AI caller: ring the phone so the line is busy, then let the caller's
+ * own call (placed straight after) land in voicemail and leave the message in the caller's voice. Returns a
+ * function that cancels this ring. `<Hangup/>` drops it at once if the person picks it up.
+ */
+export async function engageLine(to: string, fromOverride?: string): Promise<() => Promise<void>> {
+  const { sid, from: fallback, auth } = creds();
+  const from = fromOverride || fallback;
+  const base = `https://api.twilio.com/2010-04-01/Accounts/${sid}`;
+  const headers = { Authorization: auth, "Content-Type": "application/x-www-form-urlencoded" };
+  const res = await fetch(`${base}/Calls.json`, {
+    method: "POST",
+    headers,
+    body: new URLSearchParams({ To: to, From: from, Timeout: String(ENGAGE_RING_CAP_SECONDS), Twiml: "<Response><Hangup/></Response>" }),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    let msg = text.slice(0, 200);
+    try {
+      const j = JSON.parse(text);
+      msg = `${j.code}: ${j.message}`;
+    } catch {}
+    throw new Error(`Twilio ${res.status} (${msg})`);
+  }
+  const callSid = JSON.parse(text).sid as string;
+  const deadline = Date.now() + 12_000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 250));
+    try {
+      const st = (await (await fetch(`${base}/Calls/${callSid}.json`, { headers: { Authorization: auth }, cache: "no-store" })).json()).status;
+      if (["ringing", "in-progress", "completed", "canceled", "busy", "no-answer", "failed"].includes(st)) break;
+    } catch {}
+  }
+  return async () => {
+    await fetch(`${base}/Calls/${callSid}.json`, { method: "POST", headers, body: new URLSearchParams({ Status: "canceled" }) }).catch(() => null);
+  };
+}
+// The ring can never last longer than this, even if the cancel is late; and how long it is held after the
+// caller's own call is placed, so that call arrives while the line is still busy.
+export const ENGAGE_RING_CAP_SECONDS = Number(process.env.ENGAGE_RING_CAP_SECONDS || 15);
+export const ENGAGE_HOLD_MS = Number(process.env.ENGAGE_HOLD_MS || 5000);
+
+/**
  * What became of a call we placed: Twilio's status, how long it was connected, and the first error Twilio
  * logged while running it (a bad <Say> voice shows up here, not when the call is created).
  */

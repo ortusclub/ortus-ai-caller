@@ -52,13 +52,16 @@ export async function createCall(params: {
   metadata: Record<string, string | number>;
   /** Vapi's own voicemail detection for this call: `message` is said after the beep; without one the call hangs up. */
   voicemail?: { message?: string };
+  /** A voice for this call only, e.g. { provider: "11labs", voiceId: "…" }. Left as the assistant's when absent. */
+  voice?: Record<string, unknown>;
 }): Promise<{ id: string }> {
   const phoneNumberId = process.env.VAPI_PHONE_NUMBER_ID;
   if (!phoneNumberId) throw new Error("VAPI_PHONE_NUMBER_ID is not configured");
   // VAPI_VOICEMAIL_DETECTION=0 switches detection off without a release.
   const detect = params.voicemail && process.env.VAPI_VOICEMAIL_DETECTION !== "0";
   try {
-    return await placeCall(params, phoneNumberId, detect ? voicemailOverrides(params.voicemail!.message) : {});
+    const voice = params.voice ? { voice: params.voice } : {};
+    return await placeCall(params, phoneNumberId, { ...(detect ? voicemailOverrides(params.voicemail!.message) : {}), ...voice });
   } catch (e) {
     // If Vapi refuses the voicemail settings themselves, the call still goes out the way it did before.
     if (detect && /voicemail|hook/i.test(e instanceof Error ? e.message : String(e))) {
@@ -156,4 +159,12 @@ export async function recordingRedirect(callId: string, type = "mono"): Promise<
     cache: "no-store",
   });
   return res.headers.get("location");
+}
+
+// The voice Alex uses on a drop call: ElevenLabs "Daniel", a British male voice, through Vapi's own ElevenLabs
+// access (Sam, 23 Dec 2026: "a British accent"). DROP_CALL_VOICE_ID picks another ElevenLabs voice;
+// DROP_CALL_VOICE_ID=assistant keeps the assistant's usual voice.
+export function dropCallVoice(): Record<string, unknown> | undefined {
+  const id = process.env.DROP_CALL_VOICE_ID || "onwK4e9ZLuTAKqWW03F9";
+  return id === "assistant" ? undefined : { provider: "11labs", voiceId: id };
 }
