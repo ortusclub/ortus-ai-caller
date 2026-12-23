@@ -202,7 +202,8 @@ const xmlEscape = (s: string) =>
 export const VM_DROP_RING_CAP_SECONDS = Number(process.env.VM_DROP_RING_CAP_SECONDS || 5);
 export const VM_DROP_GAP_MS = Number(process.env.VM_DROP_GAP_MS || 2000);
 export const VM_DROP_PAUSE_SECONDS = Number(process.env.VM_DROP_PAUSE_SECONDS || 6);
-export const VM_DROP_VOICE = process.env.VM_DROP_VOICE || "Polly.Joanna-Neural";
+// A generative voice: the sheet's Polly.Joanna-Neural "sounded very AI" (Sam, 23 Dec 2026). Any Twilio <Say> voice works.
+export const VM_DROP_VOICE = process.env.VM_DROP_VOICE || "Google.en-US-Chirp3-HD-Aoede";
 
 /**
  * Voicemail drop, the "double call" from the Simple Automated Calling sheet (its placeDoubleCallVoicemail_):
