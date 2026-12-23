@@ -1,5 +1,5 @@
 import { sql, getCampaign, kvGet, kvSet, type Campaign, type Lead } from "./db";
-import { createCall, getCall, spendSince } from "./vapi";
+import { createCall, getCall, spendSince , dropCallVoice } from "./vapi";
 import { isWithinCallingWindow, spokenDate, spokenTime, startOfDayIn } from "./time";
 import {
   determineStatus,
@@ -353,6 +353,7 @@ export async function dispatch(campaignId: string): Promise<void> {
           name: lead.first_name,
           variableValues: variablesFor(c, lead),
           voicemail: voicemailFor(c, lead, c.sms_enabled && Boolean(c.sms_template.trim())),
+          voice: c.voicemail_drop ? dropCallVoice() : undefined,
           metadata: { leadId: lead.id, campaignId: c.id, source: "ortus-ai-caller" },
         }).finally(async () => {
           if (!release) return;
